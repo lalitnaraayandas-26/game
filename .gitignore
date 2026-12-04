@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.local
+client/public/assets/raw/
+playwright-report/
+test-results/
+.vite/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

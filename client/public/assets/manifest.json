@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-12-04T11:08:58.936Z",
+  "vehicles": {
+    "sports": "/assets/models/vehicles/sports.glb",
+    "supercar": "/assets/models/vehicles/supercar.glb",
+    "muscle": "/assets/models/vehicles/muscle.glb",
+    "sedan": "/assets/models/vehicles/sedan.glb",
+    "suv": "/assets/models/vehicles/suv.glb",
+    "racing": "/assets/models/vehicles/racing.glb"
+  },
+  "props": {
+    "gantry": "/assets/models/props/gantry.glb",
+    "grandstand": "/assets/models/props/grandstand.glb",
+    "barrier": "/assets/models/props/barrier.glb",
+    "pine_tree": "/assets/models/props/pine_tree.glb",
+    "palm_tree": "/assets/models/props/palm_tree.glb"
+  },
+  "textures": {
+    "asphalt_07": {
+      "source": "polyhaven-cc0",
+      "diff": "/assets/textures/asphalt_07/diff.jpg",
+      "nor": "/assets/textures/asphalt_07/nor.jpg",
+      "rough": "/assets/textures/asphalt_07/rough.jpg"
+    },
+    "brushed_concrete_2": {
+      "source": "polyhaven-cc0",
+      "diff": "/assets/textures/brushed_concrete_2/diff.jpg",
+      "nor": "/assets/textures/brushed_concrete_2/nor.jpg",
+      "rough": "/assets/textures/brushed_concrete_2/rough.jpg"
+    },
+    "gravel_floor_04": {
+      "source": "polyhaven-cc0",
+      "diff": "/assets/textures/gravel_floor_04/diff.jpg",
+      "nor": "/assets/textures/gravel_floor_04/nor.jpg",
+      "rough": "/assets/textures/gravel_floor_04/rough.jpg"
+    },
+    "aerial_grass_rock": {
+      "source": "polyhaven-cc0",
+      "diff": "/assets/textures/aerial_grass_rock/diff.jpg",
+      "nor": "/assets/textures/aerial_grass_rock/nor.jpg",
+      "rough": "/assets/textures/aerial_grass_rock/rough.jpg"
+    }
+  },
+  "hdris": {
+    "kloofendal_48d_partly_cloudy": "/assets/hdri/kloofendal_48d_partly_cloudy_1k.hdr",
+    "kloppenheim_02": "/assets/hdri/kloppenheim_02_1k.hdr"
+  },
+  "hdriMeta": {
+    "kloofendal_48d_partly_cloudy": {
+      "source": "polyhaven-cc0",
+      "hdrUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr",
+      "file": "kloofendal_48d_partly_cloudy_1k.hdr"
+    },
+    "kloppenheim_02": {
+      "source": "polyhaven-cc0",
+      "hdrUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_02_1k.hdr",
+      "file": "kloppenheim_02_1k.hdr"
+    }
+  }
+}

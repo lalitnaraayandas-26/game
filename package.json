@@ -1,0 +1,28 @@
+{
+  "name": "apex-horizon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "assets:prepare": "node scripts/fetch-assets.mjs",
+    "assets:fallback": "node scripts/generate-fallback-assets.mjs",
+    "typecheck": "npm --workspace=@apex-horizon/shared run build && tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "build": "npm --workspace=@apex-horizon/shared run build && npm --workspace=@apex-horizon/server run build && npm --workspace=@apex-horizon/client run build",
+    "test": "vitest run",
+    "dev": "concurrently -n CLIENT,SERVER -c cyan,magenta \"npm --workspace=@apex-horizon/client run dev\" \"npm --workspace=@apex-horizon/server run dev\"",
+    "dev:server": "npm --workspace=@apex-horizon/server run dev",
+    "start:server": "npm --workspace=@apex-horizon/server run start",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.8"
+  }
+}

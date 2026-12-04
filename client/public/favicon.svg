@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#060911" />
+    </linearGradient>
+    <linearGradient id="apexGrad" x1="14" y1="48" x2="50" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="55%" stop-color="#fb923c" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="2" />
+  <path d="M11 45 C22 39, 42 39, 53 45" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+  <path d="M32 12 L50 47 L41 47 L32 29 L23 47 L14 47 Z" fill="url(#apexGrad)" />
+  <path d="M27 38 L37 38 L32 45 Z" fill="#f8fafc" />
+</svg>
