@@ -6,6 +6,7 @@ export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
 export type DrawDistanceLevel = 'low' | 'medium' | 'high' | 'ultra';
 export type WeatherMode = 'clear' | 'rain';
 export type SplitOrientation = 'vertical' | 'horizontal';
+export type TransmissionMode = 'auto' | 'manual';
 
 export type ControlAction =
   | 'throttle'
@@ -14,6 +15,8 @@ export type ControlAction =
   | 'steerRight'
   | 'handbrake'
   | 'nitro'
+  | 'shiftUp'
+  | 'shiftDown'
   | 'camera'
   | 'headlights'
   | 'reset'
@@ -34,6 +37,7 @@ export interface GraphicsSettingsSlice {
   resolutionScale: number;
   shadowQuality: ShadowQuality;
   postProcessing: boolean;
+  motionBlur: boolean;
   drawDistance: DrawDistanceLevel;
   envReflectionDetail: number;
   rainParticles: number;
@@ -46,6 +50,7 @@ export interface SettingsState extends GraphicsSettingsSlice {
   timeOfDay: number;
   weather: WeatherMode;
   splitOrientation: SplitOrientation;
+  transmissionMode: TransmissionMode;
   preferWebGPU: boolean;
   audio: AudioSettings;
   bindings: {
@@ -68,6 +73,7 @@ type SettingsDataKey =
   | 'resolutionScale'
   | 'shadowQuality'
   | 'postProcessing'
+  | 'motionBlur'
   | 'drawDistance'
   | 'envReflectionDetail'
   | 'rainParticles'
@@ -76,12 +82,14 @@ type SettingsDataKey =
   | 'timeOfDay'
   | 'weather'
   | 'splitOrientation'
+  | 'transmissionMode'
   | 'preferWebGPU';
 
 const GRAPHICS_KEYS = new Set<string>([
   'resolutionScale',
   'shadowQuality',
   'postProcessing',
+  'motionBlur',
   'drawDistance',
   'envReflectionDetail',
   'rainParticles',
@@ -95,6 +103,7 @@ export const GRAPHICS_PRESETS: Record<
     resolutionScale: 0.75,
     shadowQuality: 'off',
     postProcessing: false,
+    motionBlur: false,
     drawDistance: 'low',
     envReflectionDetail: 64,
     rainParticles: 400,
@@ -103,6 +112,7 @@ export const GRAPHICS_PRESETS: Record<
     resolutionScale: 0.9,
     shadowQuality: 'low',
     postProcessing: true,
+    motionBlur: false,
     drawDistance: 'medium',
     envReflectionDetail: 128,
     rainParticles: 1000,
@@ -111,6 +121,7 @@ export const GRAPHICS_PRESETS: Record<
     resolutionScale: 1.0,
     shadowQuality: 'medium',
     postProcessing: true,
+    motionBlur: true,
     drawDistance: 'high',
     envReflectionDetail: 256,
     rainParticles: 1800,
@@ -119,6 +130,7 @@ export const GRAPHICS_PRESETS: Record<
     resolutionScale: 1.0,
     shadowQuality: 'high',
     postProcessing: true,
+    motionBlur: true,
     drawDistance: 'ultra',
     envReflectionDetail: 512,
     rainParticles: 2600,
@@ -146,6 +158,8 @@ export const DEFAULT_P1_BINDINGS: PlayerKeyBindings = {
   steerRight: 'KeyD',
   handbrake: 'Space',
   nitro: 'ShiftLeft',
+  shiftUp: 'KeyF',
+  shiftDown: 'KeyV',
   camera: 'KeyC',
   headlights: 'KeyL',
   reset: 'KeyR',
@@ -160,6 +174,8 @@ export const DEFAULT_P2_BINDINGS: PlayerKeyBindings = {
   steerRight: 'ArrowRight',
   handbrake: 'Numpad0',
   nitro: 'NumpadEnter',
+  shiftUp: 'NumpadAdd',
+  shiftDown: 'NumpadSubtract',
   camera: 'Period',
   headlights: 'Semicolon',
   reset: 'Backspace',
@@ -233,6 +249,7 @@ export const useSettingsStore = create<SettingsState>()(
       timeOfDay: 10.5,
       weather: 'clear',
       splitOrientation: 'vertical',
+      transmissionMode: 'auto',
       preferWebGPU: false,
       audio: {
         masterVolume: 0.8,
@@ -324,6 +341,7 @@ export const useSettingsStore = create<SettingsState>()(
         resolutionScale: state.resolutionScale,
         shadowQuality: state.shadowQuality,
         postProcessing: state.postProcessing,
+        motionBlur: state.motionBlur,
         drawDistance: state.drawDistance,
         envReflectionDetail: state.envReflectionDetail,
         rainParticles: state.rainParticles,
@@ -332,6 +350,7 @@ export const useSettingsStore = create<SettingsState>()(
         timeOfDay: state.timeOfDay,
         weather: state.weather,
         splitOrientation: state.splitOrientation,
+        transmissionMode: state.transmissionMode,
         preferWebGPU: state.preferWebGPU,
         audio: state.audio,
         bindings: state.bindings,

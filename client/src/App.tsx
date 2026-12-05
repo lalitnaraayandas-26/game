@@ -5,6 +5,7 @@ import { soundEngine } from './audio/SoundEngine';
 import { useGameStore } from './state/gameStore';
 import { useGarageStore } from './state/garageStore';
 import { useSettingsStore } from './state/settingsStore';
+import { useAuthStore } from './state/authStore';
 import { GameCanvas } from './rendering/GameCanvas';
 import { ShowroomCanvas } from './rendering/ShowroomCanvas';
 import { MainMenu } from './components/ui/screens/MainMenu';
@@ -19,6 +20,8 @@ import { PauseModal } from './components/ui/screens/PauseModal';
 import { CountdownOverlay } from './components/ui/screens/CountdownOverlay';
 import { GameplayHud } from './components/ui/screens/GameplayHud';
 import { ResultsScreen } from './components/ui/screens/ResultsScreen';
+import { ProfileModal } from './components/ui/screens/ProfileModal';
+import { LeaderboardModal } from './components/ui/screens/LeaderboardModal';
 
 const GAMEPLAY_SCREENS = new Set<ScreenId>([
   'loading',
@@ -45,10 +48,13 @@ export const App: React.FC = () => {
 
   const [settingsOrigin, setSettingsOrigin] = useState<'main_menu' | 'pause'>('main_menu');
   const [carPreviewSlot, setCarPreviewSlot] = useState<0 | 1>(0);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
 
-  // Detect WebGL2 / optional WebGPU capabilities once on startup
+  // Detect WebGL2 / optional WebGPU capabilities once on startup and hydrate auth session
   useEffect(() => {
     void detectRendererCapabilities();
+    void useAuthStore.getState().hydrateSession();
 
     const unlockAudio = () => {
       soundEngine.unlock();
@@ -115,7 +121,17 @@ export const App: React.FC = () => {
             setSettingsOrigin('main_menu');
             setScreen('settings');
           }}
+          onOpenProfile={() => setShowProfileModal(true)}
+          onOpenLeaderboards={() => setShowLeaderboardModal(true)}
         />
+      )}
+
+      {showProfileModal && (
+        <ProfileModal onClose={() => setShowProfileModal(false)} />
+      )}
+
+      {showLeaderboardModal && (
+        <LeaderboardModal onClose={() => setShowLeaderboardModal(false)} />
       )}
 
       {screen === 'play_mode' && <PlayModeSelect />}

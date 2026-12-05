@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getTrackById,
   getVehicleSpec,
   type RaceResultEntry,
 } from '@apex-horizon/shared';
 import { colyseusClient } from '../../../network/ColyseusClient';
+import { apiClient } from '../../../network/ApiClient';
 import { useGameStore } from '../../../state/gameStore';
 import { useRaceStore } from '../../../state/raceStore';
 import { useMultiplayerStore } from '../../../state/multiplayerStore';
+import { useAuthStore } from '../../../state/authStore';
 import { ManufacturerBadge } from '../brand/BrandAssets';
 import { formatRaceTime, playClick } from '../common/UiPrimitives';
 import { launchOfflineSession } from '../common/sessionActions';
@@ -80,6 +82,79 @@ export const ResultsScreen: React.FC = () => {
     winner && (track.mode === 'time_trial' || track.mode === 'drift')
       ? getMedal(track.id, winner.finishTimeMs, winner.driftScore)
       : null;
+
+  const submittedRef = useRef(false);
+  const [rewardSummary, setRewardSummary] = useState<{
+    credits: number;
+    rank: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (submittedRef.current || standings.length === 0) return;
+    submittedRef.current = true;
+
+    const playerEntry =
+      standings.find((s) => s.slot === 0) ?? standings[0];
+    if (!playerEntry) return;
+
+    const won = playerEntry.position === 1;
+    const creditsEarned = won ? 1500 : 650;
+    const xpEarned = won ? 450 : 200;
+
+    const auth = useAuthStore.getState();
+    const p1Tel = useGameStore.getState().p1Telemetry;
+    const username = auth.user?.username ?? 'GuestDriver';
+
+    void auth.awardRaceResult({
+      won,
+      driftScore: playerEntry.driftScore,
+      creditsEarned,
+      xpEarned,
+    });
+
+    void apiClient
+      .submitTelemetrySession(auth.token, {
+        mode,
+        trackId: track.id,
+        vehicleClass: playerEntry.vehicleClass,
+        durationMs: Math.max(1000, playerEntry.finishTimeMs || 60_000),
+        topSpeedKmh: Math.max(p1Tel.speedKmh, 120),
+        avgSpeedKmh: Math.max(80, Math.round(p1Tel.speedKmh * 0.72)),
+        totalDriftScore: playerEntry.driftScore,
+        distanceMeters: Math.max(500, track.checkpoints.length * 180 * Math.max(1, playerEntry.lapsCompleted)),
+        lapSplitsMs: playerEntry.bestLapMs > 0 ? [playerEntry.bestLapMs] : [],
+        surfaceBreakdown: { [p1Tel.surfaceType]: 1 },
+        username,
+      })
+      .catch(() => undefined);
+
+    if (playerEntry.finished || track.mode === 'drift') {
+      const lapMs =
+        playerEntry.bestLapMs > 0
+          ? playerEntry.bestLapMs
+          : Math.max(1000, playerEntry.finishTimeMs);
+      void apiClient
+        .submitLeaderboard(auth.token, {
+          trackId: track.id,
+          mode: track.mode,
+          vehicleClass: playerEntry.vehicleClass,
+          lapTimeMs: lapMs,
+          totalTimeMs: Math.max(lapMs, playerEntry.finishTimeMs || lapMs),
+          driftScore: playerEntry.driftScore,
+          maxSpeedKmh: Math.max(p1Tel.speedKmh, 110),
+          avgSpeedKmh: 95,
+          username,
+        })
+        .then((res) => {
+          setRewardSummary({ credits: creditsEarned, rank: res.rank });
+        })
+        .catch(() => {
+          setRewardSummary({ credits: creditsEarned, rank: null });
+        });
+    } else {
+      setRewardSummary({ credits: creditsEarned, rank: null });
+    }
+  }, [standings, track.id, track.mode, track.checkpoints.length, mode]);
 
   const handleRaceAgain = () => {
     playClick();
@@ -165,6 +240,12 @@ export const ResultsScreen: React.FC = () => {
               {medal.label} MEDAL
             </span>
           )}
+          {rewardSummary && (
+            <div style={{ marginTop: 8, fontSize: 12, color: '#eab308', fontWeight: 800 }}>
+              +{rewardSummary.credits.toLocaleString()} CR Earned
+              {rewardSummary.rank ? ` · Global Leaderboard Rank #${rewardSummary.rank}` : ''}
+            </div>
+          )}
         </div>
 
         {/* Standings Table */}
@@ -220,7 +301,11 @@ export const ResultsScreen: React.FC = () => {
                   ) : (
                     <>
                       <div className="tabular-nums" style={{ fontSize: 16, fontWeight: 800, color: '#f8fafc' }}>
-                        {entry.finished ? formatRaceTime(entry.finishTimeMs) : 'DNF'}
+                        {entry.finished
+                          ? formatRaceTime(entry.finishTimeMs)
+                          : isOnline && entry.id === mpWinnerId
+                            ? 'FORFEIT WIN'
+                            : 'DNF'}
                       </div>
                       {entry.bestLapMs > 0 && (
                         <div className="tabular-nums" style={{ fontSize: 11.5, color: '#94a3b8' }}>

@@ -11,6 +11,7 @@ import {
   type GraphicsPresetId,
   type ShadowQuality,
   type SplitOrientation,
+  type TransmissionMode,
 } from '../../../state/settingsStore';
 import { ScreenHeader, formatKeyCode, playClick } from '../common/UiPrimitives';
 
@@ -28,6 +29,8 @@ const CONTROL_ACTIONS: Array<{ id: ControlAction; label: string }> = [
   { id: 'steerRight', label: 'Steer Right' },
   { id: 'handbrake', label: 'Handbrake' },
   { id: 'nitro', label: 'Nitro Boost' },
+  { id: 'shiftUp', label: 'Shift Up (MT)' },
+  { id: 'shiftDown', label: 'Shift Down (MT)' },
   { id: 'camera', label: 'Cycle Camera' },
   { id: 'headlights', label: 'Headlights' },
   { id: 'reset', label: 'Reset Car' },
@@ -232,6 +235,22 @@ export const SettingsScreen: React.FC<{
               </button>
             </div>
 
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+              <span style={{ color: '#cbd5e1' }}>Speed Motion Blur</span>
+              <button
+                type="button"
+                data-testid="toggle-motion-blur"
+                className={settings.motionBlur ? 'apex-btn apex-btn-cyan' : 'apex-btn apex-btn-secondary'}
+                style={{ padding: '6px 14px', fontSize: 12 }}
+                onClick={() => {
+                  playClick();
+                  settings.setSetting('motionBlur', !settings.motionBlur);
+                }}
+              >
+                {settings.motionBlur ? 'Enabled' : 'Disabled'}
+              </button>
+            </div>
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                 <span style={{ color: '#cbd5e1' }}>Experimental WebGPU</span>
@@ -311,6 +330,25 @@ export const SettingsScreen: React.FC<{
                 {settings.weather === 'rain' ? 'Rain (Wet Road)' : 'Clear'}
               </button>
             </div>
+
+            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
+              <span style={{ color: '#cbd5e1' }}>Transmission</span>
+              <select
+                data-testid="select-transmission"
+                value={settings.transmissionMode}
+                onChange={(e) => settings.setSetting('transmissionMode', e.target.value as TransmissionMode)}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(148,163,184,0.25)',
+                  background: '#090e1a',
+                  color: '#f8fafc',
+                }}
+              >
+                <option value="auto">Automatic (AT)</option>
+                <option value="manual">Manual (MT — F/V or RB/LB)</option>
+              </select>
+            </label>
 
             <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
               <span style={{ color: '#cbd5e1' }}>2P Split-Screen Layout</span>

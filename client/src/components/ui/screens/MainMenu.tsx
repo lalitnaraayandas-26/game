@@ -2,6 +2,7 @@ import React from 'react';
 import { getVehicleSpec } from '@apex-horizon/shared';
 import { useGameStore } from '../../../state/gameStore';
 import { useGarageStore } from '../../../state/garageStore';
+import { useAuthStore } from '../../../state/authStore';
 import {
   ApexHorizonLogo,
   CarIcon,
@@ -15,10 +16,14 @@ import { playClick } from '../common/UiPrimitives';
 
 export const MainMenu: React.FC<{
   onOpenSettings: () => void;
-}> = ({ onOpenSettings }) => {
+  onOpenProfile: () => void;
+  onOpenLeaderboards: () => void;
+}> = ({ onOpenSettings, onOpenProfile, onOpenLeaderboards }) => {
   const setScreen = useGameStore((s) => s.setScreen);
   const setMode = useGameStore((s) => s.setMode);
   const p1Vehicle = useGarageStore((s) => s.p1Vehicle);
+  const user = useAuthStore((s) => s.user);
+  const credits = useAuthStore((s) => (s.profile ? s.profile.credits : s.guestCredits));
   const spec = getVehicleSpec(p1Vehicle);
 
   return (
@@ -47,23 +52,52 @@ export const MainMenu: React.FC<{
         }}
       >
         <ApexHorizonLogo size="lg" showTagline />
-        <div
-          className="apex-panel"
-          style={{
-            padding: '10px 16px',
-            borderRadius: 12,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-          }}
-        >
-          <ManufacturerBadge badgeId={spec.badgeId} size={34} />
-          <div>
-            <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-              Active Machine
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>
-              {spec.manufacturer} — {spec.displayName}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <button
+            type="button"
+            data-testid="btn-profile"
+            className="apex-panel"
+            style={{
+              padding: '10px 16px',
+              borderRadius: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              cursor: 'pointer',
+              color: '#f8fafc',
+              border: '1px solid rgba(56,189,248,0.3)',
+            }}
+            onClick={() => {
+              playClick();
+              onOpenProfile();
+            }}
+          >
+            <span style={{ fontSize: 11, color: '#38bdf8', fontWeight: 800, letterSpacing: '0.08em' }}>
+              {user ? user.username : 'GUEST PILOT'}
+            </span>
+            <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 800, color: '#eab308' }}>
+              {credits.toLocaleString()} CR
+            </span>
+          </button>
+
+          <div
+            className="apex-panel"
+            style={{
+              padding: '10px 16px',
+              borderRadius: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <ManufacturerBadge badgeId={spec.badgeId} size={34} />
+            <div>
+              <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+                Active Machine
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>
+                {spec.manufacturer} — {spec.displayName}
+              </div>
             </div>
           </div>
         </div>
@@ -154,6 +188,25 @@ export const MainMenu: React.FC<{
         >
           <CarIcon size={19} />
           <span>VEHICLE SHOWROOM (6 CLASSES)</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="btn-leaderboards"
+          className="apex-btn apex-btn-secondary"
+          style={{
+            padding: '13px 22px',
+            fontSize: 15,
+            justifyContent: 'flex-start',
+            borderRadius: 12,
+          }}
+          onClick={() => {
+            playClick();
+            onOpenLeaderboards();
+          }}
+        >
+          <GlobeIcon size={19} />
+          <span>GLOBAL LEADERBOARDS</span>
         </button>
 
         <button

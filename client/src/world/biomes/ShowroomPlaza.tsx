@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { BIOME_DEFINITIONS } from '@apex-horizon/shared';
@@ -50,7 +50,7 @@ export const ShowroomPlaza: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) 
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!stallLineRef.current || stallLines.length === 0) return;
     const dummy = new THREE.Object3D();
     stallLines.forEach((s, i) => {
@@ -61,6 +61,8 @@ export const ShowroomPlaza: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) 
       stallLineRef.current!.setMatrixAt(i, dummy.matrix);
     });
     stallLineRef.current.instanceMatrix.needsUpdate = true;
+    stallLineRef.current.computeBoundingBox();
+    stallLineRef.current.computeBoundingSphere();
   }, [stallLines]);
 
   useEffect(() => {

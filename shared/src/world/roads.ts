@@ -44,6 +44,8 @@ export interface RoadSegment {
   bounds: RoadBounds;
 }
 
+export type SurfaceType = 'asphalt' | 'wet' | 'gravel' | 'dirt';
+
 export interface RoadDeckSample {
   onRoad: boolean;
   isBridge: boolean;
@@ -52,7 +54,15 @@ export interface RoadDeckSample {
   roadWidth: number;
   frictionMultiplier: number;
   roadId: string;
+  roadKind: RoadKind | null;
+  surfaceType: SurfaceType;
   distanceToCenter: number;
+}
+
+export interface SurfaceProperties {
+  surfaceType: SurfaceType;
+  frictionMultiplier: number;
+  rollingResistanceN: number;
 }
 
 export const TUNNEL_BOUNDS = {
@@ -433,14 +443,14 @@ export const ROAD_NETWORK: RoadSegment[] = [
     { frictionMultiplier: 0.96 },
   ),
 
-  // 10. Countryside Rural Loops
+  // 10. Countryside Rural Loops (gravel backroads)
   makeRoad(
     'countryside_west_loop',
     'countryside',
     'rural',
     11,
     smoothPolyline(COUNTRYSIDE_WEST_POINTS, 2, false),
-    { frictionMultiplier: 0.95 },
+    { frictionMultiplier: 0.78 },
   ),
   makeRoad(
     'countryside_ne_loop',
@@ -448,7 +458,7 @@ export const ROAD_NETWORK: RoadSegment[] = [
     'rural',
     11,
     smoothPolyline(COUNTRYSIDE_NE_POINTS, 2, false),
-    { frictionMultiplier: 0.95 },
+    { frictionMultiplier: 0.78 },
   ),
 ];
 
@@ -504,6 +514,9 @@ export function getRoadDeckHeight(
   y: number,
   z: number,
 ): RoadDeckSample {
+  const biomeId = getBiomeAt(x, z);
+  const defaultSurface: SurfaceType =
+    biomeId === 'mountain' || biomeId === 'countryside' ? 'gravel' : 'dirt';
   let matched = false;
   let bestScore = Infinity;
   let bestSample: RoadDeckSample = {
@@ -512,8 +525,10 @@ export function getRoadDeckHeight(
     isTunnel: false,
     surfaceY: 2.0,
     roadWidth: 0,
-    frictionMultiplier: BIOME_DEFINITIONS[getBiomeAt(x, z)].offroadFriction,
+    frictionMultiplier: BIOME_DEFINITIONS[biomeId].offroadFriction,
     roadId: '',
+    roadKind: null,
+    surfaceType: defaultSurface,
     distanceToCenter: Infinity,
   };
 
@@ -537,14 +552,21 @@ export function getRoadDeckHeight(
       if (!matched || score < bestScore) {
         matched = true;
         bestScore = score;
+        const onShoulderGravel =
+          (road.kind === 'rural' && road.id !== 'coastal_circuit_link') ||
+          (road.kind === 'mountain' && dist > halfWidth * 0.85);
         bestSample = {
           onRoad: true,
           isBridge: road.isBridge,
           isTunnel: road.isTunnel,
           surfaceY: proj.y,
           roadWidth: road.width,
-          frictionMultiplier: road.frictionMultiplier,
+          frictionMultiplier: onShoulderGravel
+            ? Math.min(road.frictionMultiplier, 0.78)
+            : road.frictionMultiplier,
           roadId: road.id,
+          roadKind: road.kind,
+          surfaceType: onShoulderGravel ? 'gravel' : 'asphalt',
           distanceToCenter: dist,
         };
       }
@@ -552,6 +574,48 @@ export function getRoadDeckHeight(
   }
 
   return bestSample;
+}
+
+/**
+ * Resolves effective surface classification, tire friction multiplier, and rolling drag
+ * accounting for road surface (asphalt/gravel/dirt) and rain weather (wet roads outside tunnels).
+ */
+export function getSurfaceProperties(
+  deck: RoadDeckSample,
+  isRaining: boolean,
+): SurfaceProperties {
+  if (!deck.onRoad) {
+    const type: SurfaceType = deck.surfaceType === 'gravel' ? 'gravel' : 'dirt';
+    const rainPenalty = isRaining ? 0.88 : 1.0;
+    return {
+      surfaceType: type,
+      frictionMultiplier: Math.max(0.42, deck.frictionMultiplier * rainPenalty),
+      rollingResistanceN: type === 'gravel' ? 420 : 620,
+    };
+  }
+
+  if (deck.surfaceType === 'gravel') {
+    const rainPenalty = isRaining ? 0.9 : 1.0;
+    return {
+      surfaceType: 'gravel',
+      frictionMultiplier: Math.max(0.55, deck.frictionMultiplier * rainPenalty),
+      rollingResistanceN: 340,
+    };
+  }
+
+  if (isRaining && !deck.isTunnel) {
+    return {
+      surfaceType: 'wet',
+      frictionMultiplier: Math.max(0.65, deck.frictionMultiplier * 0.8),
+      rollingResistanceN: 165,
+    };
+  }
+
+  return {
+    surfaceType: 'asphalt',
+    frictionMultiplier: deck.frictionMultiplier,
+    rollingResistanceN: 95,
+  };
 }
 
 export function isInsideTunnelBore(x: number, z: number): boolean {

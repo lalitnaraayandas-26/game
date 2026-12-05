@@ -445,3 +445,60 @@ export const VEHICLE_LIST: VehicleSpec[] = VEHICLE_IDS.map((id) => VEHICLE_CATAL
 export function getVehicleSpec(id: VehicleClassId): VehicleSpec {
   return VEHICLE_CATALOG[id] ?? VEHICLE_CATALOG.sports;
 }
+
+export interface VehiclePerformanceUpgrades {
+  engineLevel: number; // 0..3
+  turboLevel: number; // 0..3
+  tiresLevel: number; // 0..3
+  brakesLevel: number; // 0..3
+  suspensionLevel: number; // 0..3
+}
+
+export const DEFAULT_UPGRADES: VehiclePerformanceUpgrades = {
+  engineLevel: 0,
+  turboLevel: 0,
+  tiresLevel: 0,
+  brakesLevel: 0,
+  suspensionLevel: 0,
+};
+
+export const UPGRADE_PART_COSTS = [0, 1200, 2800, 5200] as const;
+
+export const VEHICLE_UNLOCK_PRICES: Record<VehicleClassId, number> = {
+  sports: 0,
+  sedan: 0,
+  muscle: 0,
+  suv: 3500,
+  supercar: 7500,
+  racing: 12000,
+};
+
+function clampUpgradeLevel(val: unknown): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? Math.floor(val) : 0;
+  return Math.max(0, Math.min(3, n));
+}
+
+export function applyVehicleUpgrades(
+  base: VehiclePhysicsConfig,
+  upgrades?: Partial<VehiclePerformanceUpgrades>,
+): VehiclePhysicsConfig {
+  if (!upgrades) return base;
+  const eng = clampUpgradeLevel(upgrades.engineLevel);
+  const trb = clampUpgradeLevel(upgrades.turboLevel);
+  const tir = clampUpgradeLevel(upgrades.tiresLevel);
+  const brk = clampUpgradeLevel(upgrades.brakesLevel);
+  const sus = clampUpgradeLevel(upgrades.suspensionLevel);
+
+  return {
+    ...base,
+    maxEngineTorqueNm: Math.round(base.maxEngineTorqueNm * (1 + eng * 0.08 + trb * 0.05)),
+    topSpeedKmh: Math.round(base.topSpeedKmh * (1 + eng * 0.04 + trb * 0.03)),
+    nitroTorqueBoost: base.nitroTorqueBoost + trb * 0.06,
+    nitroCapacitySec: base.nitroCapacitySec + trb * 0.6,
+    lateralGripMu: Number((base.lateralGripMu * (1 + tir * 0.055)).toFixed(3)),
+    brakeForceN: Math.round(base.brakeForceN * (1 + brk * 0.09)),
+    suspensionStiffness: Math.round(base.suspensionStiffness * (1 + sus * 0.08)),
+    suspensionDamping: Math.round(base.suspensionDamping * (1 + sus * 0.07)),
+    downforceCoeff: Number((base.downforceCoeff * (1 + sus * 0.08)).toFixed(3)),
+  };
+}

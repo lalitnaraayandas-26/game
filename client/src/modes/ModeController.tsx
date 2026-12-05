@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
 import {
   MAP_SPAWN_POINTS,
   getTrackById,
@@ -52,9 +53,18 @@ export const ModeController: React.FC = () => {
   const mpPlayers = useMultiplayerStore((s) => s.players);
 
   const countdownTimerRef = useRef<number>(3);
+  const countdownStartWallMsRef = useRef<number>(0);
   const lastCountdownBeepRef = useRef<number>(-1);
   const prevMpPhaseRef = useRef<string>('lobby');
   const prevOfflineRacePhaseRef = useRef<string>('idle');
+  const lockedOnlineSpawnRef = useRef<{
+    key: string;
+    spawn: { pos: [number, number, number]; yaw: number };
+  } | null>(null);
+  const prevOnlineProgressRef = useRef<{
+    lap: number;
+    nextCheckpoint: number;
+  } | null>(null);
 
   const raceMode = useRaceStore((s) => s.mode);
   const raceParticipantCount = useRaceStore((s) => Object.keys(s.participants).length);
@@ -72,14 +82,80 @@ export const ModeController: React.FC = () => {
   // Compute deterministic spawn positions
   const { p1Spawn, p2Spawn } = useMemo(() => {
     if (isOnline) {
+      if (mpPhase === 'lobby' || mpPhase === 'finished') {
+        lockedOnlineSpawnRef.current = null;
+      }
+
       const localPlayer = mpPlayers[mpLocalSessionId];
       const slotIdx = localPlayer?.slotIndex === 1 ? 1 : 0;
       const sp = activeTrack.spawnSlots[slotIdx] ?? activeTrack.spawnSlots[0];
+      const slotSpawn = {
+        pos: [sp.x, sp.y, sp.z] as [number, number, number],
+        yaw: sp.yaw,
+      };
+
+      if (localPlayer && (mpPhase === 'countdown' || mpPhase === 'racing')) {
+        const lockKey = `${mpLocalSessionId}:${activeTrack.id}:${slotIdx}`;
+        if (lockedOnlineSpawnRef.current?.key === lockKey) {
+          return {
+            p1Spawn: lockedOnlineSpawnRef.current.spawn,
+            p2Spawn: null,
+          };
+        }
+
+        let resolvedSpawn = slotSpawn;
+        if (mpPhase === 'racing') {
+          const hasValidServerPose =
+            localPlayer.lastSeq > 0 ||
+            localPlayer.nextCheckpoint > 0 ||
+            Math.hypot(
+              localPlayer.x - slotSpawn.pos[0],
+              localPlayer.z - slotSpawn.pos[2],
+            ) > 2;
+
+          if (hasValidServerPose) {
+            const q = new THREE.Quaternion(
+              localPlayer.qx,
+              localPlayer.qy,
+              localPlayer.qz,
+              localPlayer.qw,
+            );
+            let yaw = slotSpawn.yaw;
+            if (q.lengthSq() > 1e-6) {
+              q.normalize();
+              const euler = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(
+                q,
+                'YXZ',
+              );
+              if (Number.isFinite(euler.y)) {
+                yaw = euler.y;
+              }
+            }
+            resolvedSpawn = {
+              pos: [
+                localPlayer.x,
+                Math.max(localPlayer.y, -20),
+                localPlayer.z,
+              ],
+              yaw,
+            };
+          }
+        }
+
+        lockedOnlineSpawnRef.current = { key: lockKey, spawn: resolvedSpawn };
+        return {
+          p1Spawn: resolvedSpawn,
+          p2Spawn: null,
+        };
+      }
+
       return {
-        p1Spawn: { pos: [sp.x, sp.y, sp.z] as [number, number, number], yaw: sp.yaw },
+        p1Spawn: slotSpawn,
         p2Spawn: null,
       };
     }
+
+    lockedOnlineSpawnRef.current = null;
 
     if (mode === 'free_roam' || isLocalFreeRoam2P) {
       const sp = MAP_SPAWN_POINTS[selectedSpawnId] ?? MAP_SPAWN_POINTS.city;
@@ -102,6 +178,7 @@ export const ModeController: React.FC = () => {
     };
   }, [
     isOnline,
+    mpPhase,
     mpPlayers,
     mpLocalSessionId,
     activeTrack,
@@ -145,6 +222,7 @@ export const ModeController: React.FC = () => {
   useEffect(() => {
     if (!isOnline && screen === 'countdown') {
       countdownTimerRef.current = 3.0;
+      countdownStartWallMsRef.current = performance.now();
       lastCountdownBeepRef.current = -1;
       useGameStore.getState().setCountdownValue(3);
     }
@@ -165,9 +243,6 @@ export const ModeController: React.FC = () => {
       game.setCountdownValue(mpCountdownSec);
       if (game.screen !== 'loading' && game.screen !== 'pause') {
         game.setScreen('countdown');
-      }
-      if (mpCountdownSec >= 1 && mpCountdownSec <= 3 && prevPhase !== 'countdown') {
-        soundEngine.playCountdownTone(false);
       }
     } else if (mpPhase === 'racing') {
       if (prevPhase === 'countdown') {
@@ -223,15 +298,21 @@ export const ModeController: React.FC = () => {
     const dt = Math.min(0.05, Math.max(0.001, delta));
 
     if (race.phase === 'countdown' && game.screen === 'countdown') {
-      const currentCeil = Math.max(1, Math.ceil(countdownTimerRef.current));
-      if (currentCeil !== lastCountdownBeepRef.current && currentCeil <= 3) {
+      if (countdownStartWallMsRef.current <= 0) {
+        countdownStartWallMsRef.current = performance.now();
+      }
+      const wallElapsedSec = (performance.now() - countdownStartWallMsRef.current) / 1000;
+      const remaining = Math.max(0, 3.0 - wallElapsedSec);
+      countdownTimerRef.current = remaining;
+      const currentCeil = Math.max(1, Math.ceil(remaining));
+      if (currentCeil !== lastCountdownBeepRef.current && currentCeil <= 3 && remaining > 0) {
         lastCountdownBeepRef.current = currentCeil;
         game.setCountdownValue(currentCeil);
         soundEngine.playCountdownTone(false);
       }
 
-      countdownTimerRef.current -= dt;
-      if (countdownTimerRef.current <= 0) {
+      if (remaining <= 0) {
+        countdownStartWallMsRef.current = 0;
         game.setCountdownValue(0);
         soundEngine.playCountdownTone(true);
         race.beginRacing(performance.now());
@@ -258,6 +339,38 @@ export const ModeController: React.FC = () => {
   }, [isPaused]);
 
   const localOnlinePlayer = isOnline ? mpPlayers[mpLocalSessionId] : undefined;
+  const localNextCheckpoint = localOnlinePlayer?.nextCheckpoint;
+  const localLap = localOnlinePlayer?.lap;
+
+  // Play online checkpoint chime / lap fanfare when server-authoritative progress advances
+  useEffect(() => {
+    if (
+      !isOnline ||
+      mpPhase !== 'racing' ||
+      localNextCheckpoint === undefined ||
+      localLap === undefined
+    ) {
+      prevOnlineProgressRef.current = null;
+      return;
+    }
+
+    const prev = prevOnlineProgressRef.current;
+    prevOnlineProgressRef.current = {
+      lap: localLap,
+      nextCheckpoint: localNextCheckpoint,
+    };
+
+    if (!prev) {
+      return;
+    }
+
+    if (localLap > prev.lap) {
+      soundEngine.playLapFanfare();
+    } else if (localNextCheckpoint !== prev.nextCheckpoint) {
+      soundEngine.playCheckpointChime();
+    }
+  }, [isOnline, mpPhase, localNextCheckpoint, localLap]);
+
   const p1Class = localOnlinePlayer?.vehicleClass ?? p1Vehicle;
   const p1Cust = localOnlinePlayer?.customization ?? p1Customization;
 

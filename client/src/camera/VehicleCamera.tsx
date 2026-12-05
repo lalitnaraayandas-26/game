@@ -15,6 +15,8 @@ const CAMERA_MODES: CameraMode[] = [
   'chase_far',
   'hood',
   'bumper',
+  'cockpit',
+  'cinematic',
 ];
 
 export interface VehicleCameraProps {
@@ -82,6 +84,7 @@ export function VehicleCamera({ slot, fovBase = 62 }: VehicleCameraProps) {
     const activeCamMode = CAMERA_MODES[modeIndexRef.current];
     const spec = getVehicleSpec(vehicleClass);
     const [, bodyH, bodyL] = spec.physics.chassisDimensions;
+    const bodyW = spec.physics.chassisDimensions[0];
     const s = scratch.current;
 
     // Chassis world forward (-Z) and up (+Y)
@@ -130,6 +133,57 @@ export function VehicleCamera({ slot, fovBase = 62 }: VehicleCameraProps) {
       smoothedPosRef.current.copy(s.desiredPos);
       smoothedLookAtRef.current.copy(s.desiredLook);
       targetFov = fovBase + 8 + speedRatio * 12 + (target.nitroActive ? 6 : 0);
+    } else if (activeCamMode === 'cockpit') {
+      // Interior driver-seat perspective looking through the windshield
+      const right = s.velDir.crossVectors(s.forward, s.up).normalize();
+      s.desiredPos
+        .copy(target.position)
+        .addScaledVector(s.forward, -0.08)
+        .addScaledVector(s.up, bodyH * 0.27)
+        .addScaledVector(right, -bodyW * 0.17);
+      s.desiredLook
+        .copy(s.desiredPos)
+        .addScaledVector(s.forward, 20)
+        .addScaledVector(s.up, -0.08);
+
+      smoothedPosRef.current.copy(s.desiredPos);
+      smoothedLookAtRef.current.copy(s.desiredLook);
+      targetFov = fovBase + 5 + speedRatio * 9 + (target.nitroActive ? 4 : 0);
+    } else if (activeCamMode === 'cinematic') {
+      // Dynamic sweeping aerial / trackside cinematic camera
+      const orbitAngle = Math.sin(clock.elapsedTime * 0.38) * 0.65;
+      const cosA = Math.cos(orbitAngle);
+      const sinA = Math.sin(orbitAngle);
+      s.lookDir
+        .set(
+          s.forward.x * cosA - s.forward.z * sinA,
+          0,
+          s.forward.x * sinA + s.forward.z * cosA,
+        )
+        .normalize();
+
+      const camDist = 9.5 + speedRatio * 3.5;
+      const camHeight = 3.8 + Math.sin(clock.elapsedTime * 0.52) * 1.1;
+      s.desiredPos
+        .copy(target.position)
+        .addScaledVector(s.lookDir, -camDist)
+        .add(new THREE.Vector3(0, camHeight, 0));
+
+      const groundY = getTerrainHeight(s.desiredPos.x, s.desiredPos.z);
+      if (s.desiredPos.y < groundY + 1.4) {
+        s.desiredPos.y = groundY + 1.4;
+      }
+
+      s.desiredLook
+        .copy(target.position)
+        .addScaledVector(s.forward, 3.0)
+        .add(new THREE.Vector3(0, 0.7, 0));
+
+      const posAlpha = 1 - Math.exp(-4.5 * dt);
+      const lookAlpha = 1 - Math.exp(-8.0 * dt);
+      smoothedPosRef.current.lerp(s.desiredPos, posAlpha);
+      smoothedLookAtRef.current.lerp(s.desiredLook, lookAlpha);
+      targetFov = fovBase - 4 + speedRatio * 10 + (target.nitroActive ? 4 : 0);
     } else {
       // Chase Near / Chase Far with drift look-ahead & terrain clearance
       const isFar = activeCamMode === 'chase_far';

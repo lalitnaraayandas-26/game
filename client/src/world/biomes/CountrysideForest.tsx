@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { getBiomeAt, getTerrainHeight } from '@apex-horizon/shared';
@@ -145,7 +145,7 @@ export const CountrysideForest: React.FC<BiomeChunkProps> = React.memo(({ cx, cz
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
 
     if (trunkMeshRef.current && allTrees.length > 0) {
@@ -157,6 +157,8 @@ export const CountrysideForest: React.FC<BiomeChunkProps> = React.memo(({ cx, cz
         trunkMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       trunkMeshRef.current.instanceMatrix.needsUpdate = true;
+      trunkMeshRef.current.computeBoundingBox();
+      trunkMeshRef.current.computeBoundingSphere();
     }
 
     if (pineCrownMeshRef.current && pines.length > 0) {
@@ -168,6 +170,8 @@ export const CountrysideForest: React.FC<BiomeChunkProps> = React.memo(({ cx, cz
         pineCrownMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       pineCrownMeshRef.current.instanceMatrix.needsUpdate = true;
+      pineCrownMeshRef.current.computeBoundingBox();
+      pineCrownMeshRef.current.computeBoundingSphere();
     }
 
     if (oakCrownMeshRef.current && oaks.length > 0) {
@@ -179,6 +183,8 @@ export const CountrysideForest: React.FC<BiomeChunkProps> = React.memo(({ cx, cz
         oakCrownMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       oakCrownMeshRef.current.instanceMatrix.needsUpdate = true;
+      oakCrownMeshRef.current.computeBoundingBox();
+      oakCrownMeshRef.current.computeBoundingSphere();
     }
   }, [allTrees, pines, oaks]);
 

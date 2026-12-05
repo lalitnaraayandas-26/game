@@ -47,9 +47,23 @@ export function stepDriftScoring(
   prev: DriftState,
   input: DriftStepInput,
 ): DriftState {
-  const dt = Math.max(0, input.dt);
-  const impact = input.impactImpulse ?? 0;
-  const zoneBonus = input.clippingZoneBonus ?? 1.0;
+  const dt = Number.isFinite(input.dt) ? Math.max(0, input.dt) : 0;
+  const speedKmh = Number.isFinite(input.speedKmh) ? input.speedKmh : 0;
+  const slipAngleDeg = Number.isFinite(input.slipAngleDeg)
+    ? input.slipAngleDeg
+    : 0;
+  const groundedWheels = Number.isFinite(input.groundedWheels)
+    ? input.groundedWheels
+    : 0;
+  const impact =
+    input.impactImpulse !== undefined && Number.isFinite(input.impactImpulse)
+      ? input.impactImpulse
+      : 0;
+  const zoneBonus =
+    input.clippingZoneBonus !== undefined &&
+    Number.isFinite(input.clippingZoneBonus)
+      ? input.clippingZoneBonus
+      : 1.0;
 
   // Heavy wall collision cancels unbanked drift combo immediately
   if (impact > DRIFT_CANCEL_IMPULSE) {
@@ -66,12 +80,12 @@ export function stepDriftScoring(
     };
   }
 
-  const absSlip = Math.abs(input.slipAngleDeg);
+  const absSlip = Math.abs(slipAngleDeg);
   const active =
-    input.speedKmh >= DRIFT_MIN_SPEED_KMH &&
+    speedKmh >= DRIFT_MIN_SPEED_KMH &&
     absSlip >= DRIFT_MIN_SLIP_DEG &&
     absSlip <= DRIFT_MAX_SLIP_DEG &&
-    input.groundedWheels >= DRIFT_MIN_WHEELS;
+    groundedWheels >= DRIFT_MIN_WHEELS;
 
   if (active) {
     const nextDuration = prev.driftDurationSec + dt;
@@ -81,7 +95,7 @@ export function stepDriftScoring(
       1.0 + steps * DRIFT_MULTIPLIER_STEP,
     );
     const pointsPerSec =
-      (input.speedKmh * 0.8 + absSlip * 2.5) * Math.max(1.0, zoneBonus);
+      (speedKmh * 0.8 + absSlip * 2.5) * Math.max(1.0, zoneBonus);
     const nextPending = prev.pendingScore + pointsPerSec * dt;
 
     return {

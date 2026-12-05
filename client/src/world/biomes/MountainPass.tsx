@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -19,11 +19,13 @@ interface BiomeChunkProps {
   cz: number;
 }
 
+const MAX_GUARDRAIL_STEP = 24;
+
 interface GuardrailSeg {
   x: number;
   y: number;
   z: number;
-  yaw: number;
+  quat: [number, number, number, number];
   len: number;
 }
 
@@ -68,32 +70,54 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
     const mtnRoad = ROAD_NETWORK.find((r) => r.id === 'mountain_kurogane_pass');
     if (mtnRoad) {
       const pts = mtnRoad.points;
+      const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+      const quatObj = new THREE.Quaternion();
+
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
         const b = pts[i + 1];
-        const mx = (a.x + b.x) * 0.5;
-        const mz = (a.z + b.z) * 0.5;
-        if (mx < cb.minX || mx >= cb.maxX || mz < cb.minZ || mz >= cb.maxZ) {
-          continue;
-        }
         const dx = b.x - a.x;
+        const dy = b.y - a.y;
         const dz = b.z - a.z;
-        const segLen = Math.hypot(dx, dz);
-        if (segLen < 2) continue;
-        const nx = -dz / segLen;
-        const nz = dx / segLen;
-        const yaw = Math.atan2(dx, dz);
-        const my = (a.y + b.y) * 0.5;
+        const horizLen = Math.hypot(dx, dz);
+        if (horizLen < 2) continue;
 
-        // Place W-beam steel guardrails on both shoulders of the mountain pass
-        for (const side of [-1, 1]) {
-          gList.push({
-            x: mx + nx * side * 6.8,
-            y: my,
-            z: mz + nz * side * 6.8,
-            yaw,
-            len: segLen * 0.92,
-          });
+        const segLen3D = Math.hypot(dx, dy, dz);
+        const nx = -dz / horizLen;
+        const nz = dx / horizLen;
+        const yaw = Math.atan2(dx, dz);
+        const pitch = Math.atan2(-dy, horizLen);
+        euler.set(pitch, yaw, 0, 'YXZ');
+        quatObj.setFromEuler(euler);
+        const quat: [number, number, number, number] = [
+          quatObj.x,
+          quatObj.y,
+          quatObj.z,
+          quatObj.w,
+        ];
+
+        const steps = Math.max(1, Math.ceil(segLen3D / MAX_GUARDRAIL_STEP));
+        const subLen = (segLen3D / steps) * 0.96;
+
+        for (let s = 0; s < steps; s++) {
+          const tm = (s + 0.5) / steps;
+          const mx = a.x + dx * tm;
+          const my = a.y + dy * tm;
+          const mz = a.z + dz * tm;
+          if (mx < cb.minX || mx >= cb.maxX || mz < cb.minZ || mz >= cb.maxZ) {
+            continue;
+          }
+
+          // Place W-beam steel guardrails on both shoulders of the mountain pass
+          for (const side of [-1, 1]) {
+            gList.push({
+              x: mx + nx * side * 6.8,
+              y: my,
+              z: mz + nz * side * 6.8,
+              quat,
+              len: subLen,
+            });
+          }
         }
       }
     }
@@ -167,18 +191,20 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
 
     if (railMeshRef.current && guardrails.length > 0) {
       guardrails.forEach((g, i) => {
         dummy.position.set(g.x, g.y + 0.45, g.z);
-        dummy.rotation.set(0, g.yaw, 0);
+        dummy.quaternion.set(g.quat[0], g.quat[1], g.quat[2], g.quat[3]);
         dummy.scale.set(1, 1, g.len);
         dummy.updateMatrix();
         railMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       railMeshRef.current.instanceMatrix.needsUpdate = true;
+      railMeshRef.current.computeBoundingBox();
+      railMeshRef.current.computeBoundingSphere();
     }
 
     if (rockMeshRef.current && rocks.length > 0) {
@@ -190,6 +216,8 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         rockMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       rockMeshRef.current.instanceMatrix.needsUpdate = true;
+      rockMeshRef.current.computeBoundingBox();
+      rockMeshRef.current.computeBoundingSphere();
     }
 
     if (trunkMeshRef.current && pines.length > 0) {
@@ -201,6 +229,8 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         trunkMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       trunkMeshRef.current.instanceMatrix.needsUpdate = true;
+      trunkMeshRef.current.computeBoundingBox();
+      trunkMeshRef.current.computeBoundingSphere();
     }
 
     if (needleMeshRef.current && pines.length > 0) {
@@ -212,6 +242,8 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         needleMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       needleMeshRef.current.instanceMatrix.needsUpdate = true;
+      needleMeshRef.current.computeBoundingBox();
+      needleMeshRef.current.computeBoundingSphere();
     }
   }, [guardrails, rocks, pines]);
 
@@ -257,7 +289,7 @@ export const MountainPass: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
                 key={idx}
                 args={[0.2, 0.55, g.len * 0.5]}
                 position={[g.x, g.y + 0.45, g.z]}
-                rotation={[0, g.yaw, 0]}
+                quaternion={g.quat}
               />
             ))}
           </RigidBody>

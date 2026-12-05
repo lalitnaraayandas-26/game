@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useGLTF } from '@react-three/drei';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
@@ -146,7 +146,7 @@ export const RacingCircuitProps: React.FC<BiomeChunkProps> = React.memo(({ cx, c
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
 
     if (redCurbRef.current && redCurbs.length > 0) {
@@ -158,6 +158,8 @@ export const RacingCircuitProps: React.FC<BiomeChunkProps> = React.memo(({ cx, c
         redCurbRef.current!.setMatrixAt(i, dummy.matrix);
       });
       redCurbRef.current.instanceMatrix.needsUpdate = true;
+      redCurbRef.current.computeBoundingBox();
+      redCurbRef.current.computeBoundingSphere();
     }
 
     if (whiteCurbRef.current && whiteCurbs.length > 0) {
@@ -169,6 +171,8 @@ export const RacingCircuitProps: React.FC<BiomeChunkProps> = React.memo(({ cx, c
         whiteCurbRef.current!.setMatrixAt(i, dummy.matrix);
       });
       whiteCurbRef.current.instanceMatrix.needsUpdate = true;
+      whiteCurbRef.current.computeBoundingBox();
+      whiteCurbRef.current.computeBoundingSphere();
     }
 
     if (barrierRef.current && barriers.length > 0) {
@@ -180,6 +184,8 @@ export const RacingCircuitProps: React.FC<BiomeChunkProps> = React.memo(({ cx, c
         barrierRef.current!.setMatrixAt(i, dummy.matrix);
       });
       barrierRef.current.instanceMatrix.needsUpdate = true;
+      barrierRef.current.computeBoundingBox();
+      barrierRef.current.computeBoundingSphere();
     }
   }, [redCurbs, whiteCurbs, barriers]);
 

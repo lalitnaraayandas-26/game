@@ -3,11 +3,18 @@ import type {
   GameModeId,
   MapRegionId,
   ScreenId,
+  SurfaceType,
   TrackId,
 } from '@apex-horizon/shared';
 import { MAP_SPAWN_POINTS } from '@apex-horizon/shared';
 
-export type CameraMode = 'chase_near' | 'chase_far' | 'hood' | 'bumper';
+export type CameraMode =
+  | 'chase_near'
+  | 'chase_far'
+  | 'hood'
+  | 'bumper'
+  | 'cockpit'
+  | 'cinematic';
 
 export interface PlayerTelemetry {
   speedKmh: number;
@@ -26,6 +33,8 @@ export interface PlayerTelemetry {
   reversing: boolean;
   indicator: -1 | 0 | 1;
   cameraMode: CameraMode;
+  surfaceType: SurfaceType;
+  gamepadConnected: boolean;
   position: [number, number, number];
   yaw: number;
   groundedWheels: number;
@@ -63,6 +72,8 @@ export function createDefaultTelemetry(
     reversing: false,
     indicator: 0,
     cameraMode: 'chase_near',
+    surfaceType: 'asphalt',
+    gamepadConnected: false,
     position,
     yaw: 0,
     groundedWheels: 4,

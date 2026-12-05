@@ -335,12 +335,13 @@ class ColyseusClientManager {
       }
     }
     this.interpolators.clear();
+    this.poseSeq = 0;
   }
 
   private bindRoom(room: Room<RaceState>): void {
     this.intentionalLeave = false;
     this.activeRoom = room;
-    this.poseSeq = 0;
+    this.poseSeq = room.state?.players?.get(room.sessionId)?.lastSeq ?? 0;
 
     const store = useMultiplayerStore.getState();
     store.setConnectionStatus('connected');

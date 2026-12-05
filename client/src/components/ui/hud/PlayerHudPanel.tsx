@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PlayerTelemetry } from '../../../state/gameStore';
+import { useSettingsStore } from '../../../state/settingsStore';
 import { HeadlightIcon } from '../brand/BrandAssets';
 import { formatCountdownSec, formatRaceTime } from '../common/UiPrimitives';
 
@@ -36,6 +37,7 @@ export const PlayerHudPanel: React.FC<PlayerHudPanelProps> = ({
   isDriftMode = false,
   driftBankedOverride,
 }) => {
+  const transmissionMode = useSettingsStore((s) => s.transmissionMode);
   const rpmPct = Math.min(100, Math.max(0, telemetry.rpmNormalized * 100));
   const nitroPct = Math.min(100, Math.max(0, telemetry.nitroNormalized * 100));
   const totalDrift = driftBankedOverride ?? telemetry.totalDriftScore;
@@ -249,8 +251,27 @@ export const PlayerHudPanel: React.FC<PlayerHudPanelProps> = ({
               <span style={{ color: telemetry.indicator === 1 ? '#f59e0b' : '#475569' }}>▶</span>
               {telemetry.braking && <span style={{ color: '#ef4444' }}>BRK</span>}
               {telemetry.nitroActive && <span style={{ color: '#38bdf8' }}>NOS</span>}
+              <span
+                style={{
+                  color:
+                    telemetry.surfaceType === 'wet'
+                      ? '#38bdf8'
+                      : telemetry.surfaceType === 'gravel' || telemetry.surfaceType === 'dirt'
+                        ? '#f59e0b'
+                        : '#94a3b8',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {telemetry.surfaceType}
+              </span>
+              {telemetry.gamepadConnected && <span style={{ color: '#10b981' }}>PAD</span>}
             </div>
-            <span style={{ textTransform: 'uppercase' }}>{telemetry.cameraMode.replace('_', ' ')}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ color: transmissionMode === 'manual' ? '#f59e0b' : '#64748b' }}>
+                {transmissionMode === 'manual' ? 'MT' : 'AT'}
+              </span>
+              <span style={{ textTransform: 'uppercase' }}>{telemetry.cameraMode.replace('_', ' ')}</span>
+            </div>
           </div>
         </div>
       </div>

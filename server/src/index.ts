@@ -14,6 +14,8 @@ import {
 } from '@apex-horizon/shared';
 import { RaceRoom } from './rooms/RaceRoom.js';
 import { roomCodeRegistry } from './rooms/roomCodeRegistry.js';
+import { ApexDatabase } from './db/database.js';
+import { createApiRouter } from './routes/api.js';
 
 export interface CreateGameServerOptions {
   port?: number;
@@ -21,12 +23,14 @@ export interface CreateGameServerOptions {
   clientOrigin?: string;
   greet?: boolean;
   gracefullyShutdown?: boolean;
+  dbPath?: string;
 }
 
 export interface RunningGameServer {
   app: Express;
   httpServer: http.Server;
   gameServer: Server;
+  db: ApexDatabase;
   port: number;
   host: string;
   close: () => Promise<void>;
@@ -51,9 +55,15 @@ export async function createGameServer(
   );
   app.use(express.json());
 
+  const db = new ApexDatabase(
+    opts.dbPath ?? (process.env.VITEST ? ':memory:' : undefined),
+  );
+
   app.get('/health', (_req, res) => {
     res.status(200).json({ ok: true, service: 'apex-horizon-server' });
   });
+
+  app.use('/api', createApiRouter(db));
 
   app.get('/api/rooms/lookup/:code', (req, res) => {
     const normalized = normalizeRoomCode(req.params.code ?? '');
@@ -111,11 +121,13 @@ export async function createGameServer(
     app,
     httpServer,
     gameServer,
+    db,
     port: actualPort,
     host,
     close: async () => {
       await gameServer.gracefullyShutdown(false);
       roomCodeRegistry.clear();
+      db.close();
     },
   };
 }

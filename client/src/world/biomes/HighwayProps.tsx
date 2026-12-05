@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -131,7 +131,7 @@ export const HighwayProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
     if (barrierMeshRef.current && barriers.length > 0) {
       barriers.forEach((b, i) => {
@@ -142,6 +142,8 @@ export const HighwayProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         barrierMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       barrierMeshRef.current.instanceMatrix.needsUpdate = true;
+      barrierMeshRef.current.computeBoundingBox();
+      barrierMeshRef.current.computeBoundingSphere();
     }
 
     if (lampMeshRef.current && lampPositions.length > 0) {
@@ -153,6 +155,8 @@ export const HighwayProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         lampMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       lampMeshRef.current.instanceMatrix.needsUpdate = true;
+      lampMeshRef.current.computeBoundingBox();
+      lampMeshRef.current.computeBoundingSphere();
     }
   }, [barriers, lampPositions]);
 

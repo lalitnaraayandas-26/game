@@ -349,17 +349,18 @@ function collectEmissiveMaterials(
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
     if (Array.isArray(mesh.material)) {
-      mesh.material = mesh.material.map((m) => m.clone());
-      for (const m of mesh.material) {
+      mesh.material = mesh.material.map((m) => {
         if (m instanceof THREE.MeshStandardMaterial) {
           list.push(m);
+          return m;
         }
-      }
+        const replacement = new THREE.MeshStandardMaterial({ color: fallbackColor });
+        list.push(replacement);
+        return replacement;
+      });
     } else if (mesh.material) {
-      const cloned = mesh.material.clone();
-      mesh.material = cloned;
-      if (cloned instanceof THREE.MeshStandardMaterial) {
-        list.push(cloned);
+      if (mesh.material instanceof THREE.MeshStandardMaterial) {
+        list.push(mesh.material);
       } else {
         const replacement = new THREE.MeshStandardMaterial({ color: fallbackColor });
         mesh.material = replacement;
@@ -446,6 +447,9 @@ export function prepareVehicleInstance(
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
+    if (mesh.geometry) {
+      mesh.geometry = mesh.geometry.clone();
+    }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 

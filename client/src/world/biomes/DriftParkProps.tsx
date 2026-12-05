@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { BIOME_DEFINITIONS, ROAD_NETWORK } from '@apex-horizon/shared';
@@ -102,7 +102,7 @@ export const DriftParkProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz })
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
@@ -117,6 +117,8 @@ export const DriftParkProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz })
         containerRef.current!.setColorAt(i, color);
       });
       containerRef.current.instanceMatrix.needsUpdate = true;
+      containerRef.current.computeBoundingBox();
+      containerRef.current.computeBoundingSphere();
       if (containerRef.current.instanceColor) {
         containerRef.current.instanceColor.needsUpdate = true;
       }
@@ -131,6 +133,8 @@ export const DriftParkProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz })
         tireWallRef.current!.setMatrixAt(i, dummy.matrix);
       });
       tireWallRef.current.instanceMatrix.needsUpdate = true;
+      tireWallRef.current.computeBoundingBox();
+      tireWallRef.current.computeBoundingSphere();
     }
   }, [containers, tireWalls]);
 

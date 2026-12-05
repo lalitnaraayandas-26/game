@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   CuboidCollider,
@@ -9,8 +9,10 @@ import {
 } from '@react-three/rapier';
 import * as THREE from 'three';
 import {
+  applyVehicleUpgrades,
   createInitialDriftState,
   getRoadDeckHeight,
+  getSurfaceProperties,
   getTerrainHeight,
   getTrackById,
   getVehicleSpec,
@@ -32,9 +34,14 @@ import { soundEngine } from '../audio/SoundEngine';
 import { useGameStore } from '../state/gameStore';
 import { useGarageStore } from '../state/garageStore';
 import { useRaceStore } from '../state/raceStore';
+import { useMultiplayerStore } from '../state/multiplayerStore';
 import { useSettingsStore } from '../state/settingsStore';
 import { playerCameraTargets, triggerCameraShake } from '../camera/cameraRegistry';
 import { VehicleRig, type VehicleRigLiveState } from './VehicleRig';
+import {
+  VehicleParticles,
+  type VehicleParticleSignal,
+} from './VehicleParticles';
 
 export interface PlayerPoseSample {
   x: number;
@@ -87,11 +94,18 @@ export function PlayerVehicle({
   const storeCustomization = useGarageStore((s) =>
     slot === 0 ? s.customizations[storeVehicle] : s.p2Customizations[storeVehicle],
   );
+  const storeUpgrades = useGarageStore((s) => s.upgrades[storeVehicle]);
 
   const vehicleClass = vehicleClassProp ?? storeVehicle;
   const customization = customizationProp ?? storeCustomization;
   const spec = getVehicleSpec(vehicleClass);
-  const phys = spec.physics;
+  const phys = useMemo(
+    () =>
+      slot === 0
+        ? applyVehicleUpgrades(spec.physics, storeUpgrades)
+        : spec.physics,
+    [slot, spec.physics, storeUpgrades],
+  );
   const visualCenterY = getVisualCenterY(phys);
 
   const physStateRef = useRef<VehicleDynamicState>(
@@ -114,6 +128,20 @@ export function PlayerVehicle({
     reversing: false,
     indicator: 0,
     nitroActive: false,
+  });
+
+  const particleSignalRef = useRef<VehicleParticleSignal>({
+    worldPos: new THREE.Vector3(...initialPosition),
+    worldQuat: new THREE.Quaternion(),
+    speedKmh: 0,
+    slipIntensity: 0,
+    handbrake: false,
+    nitroActive: false,
+    rpmNormalized: 0,
+    surfaceType: 'asphalt',
+    isRaining: false,
+    impactImpulse: 0,
+    groundedWheels: 4,
   });
 
   // Scratch Three.js math objects for zero-GC useFrame
@@ -288,29 +316,57 @@ export function PlayerVehicle({
       !isCountdown &&
       inputManager.consumeActionJustPressed(slot, 'reset', game.mode)
     ) {
-      let resetPos: [number, number, number] = [
-        s.pos.x,
-        getTerrainHeight(s.pos.x, s.pos.z) + 1.4,
-        s.pos.z,
-      ];
+      const terrainY = getTerrainHeight(s.pos.x, s.pos.z);
+      const roadDeck = getRoadDeckHeight(s.pos.x, s.pos.y, s.pos.z);
+      const surfaceY = roadDeck.onRoad ? roadDeck.surfaceY : terrainY;
+      let resetPos: [number, number, number] = [s.pos.x, surfaceY + 1.4, s.pos.z];
       let resetYaw = s.euler.y;
-      if (game.mode !== 'free_roam') {
-        const track = getTrackById(game.selectedTrackId);
-        const participant = race.participants[resolvedParticipantId];
-        const passedCount = participant?.progress.totalCheckpointsPassed ?? 0;
-        if (passedCount > 0 && track.checkpoints.length > 0) {
-          const lastCpIdx =
-            (participant!.progress.nextCheckpoint -
-              1 +
-              track.checkpoints.length) %
-            track.checkpoints.length;
-          const cp = track.checkpoints[lastCpIdx];
-          resetPos = [cp.x, cp.y + 1.4, cp.z];
-          resetYaw = cp.yaw;
+
+      const isFreeRoamReset =
+        game.mode === 'free_roam' ||
+        (game.mode === 'local_multiplayer' &&
+          Object.keys(race.participants).length === 0);
+
+      if (!isFreeRoamReset) {
+        if (game.mode === 'online_multiplayer') {
+          const mp = useMultiplayerStore.getState();
+          const track = getTrackById(mp.trackId || game.selectedTrackId);
+          const mpPlayer = mp.players[resolvedParticipantId];
+          const nextCp = mpPlayer?.nextCheckpoint ?? 0;
+          const slotIdx = mpPlayer?.slotIndex ?? 0;
+          const hasPassedCp = mpPlayer
+            ? mpPlayer.nextCheckpoint > 0 || mpPlayer.lap > 0
+            : false;
+          if (hasPassedCp && track.checkpoints.length > 0) {
+            const lastCpIdx =
+              (nextCp - 1 + track.checkpoints.length) %
+              track.checkpoints.length;
+            const cp = track.checkpoints[lastCpIdx];
+            resetPos = [cp.x, cp.y + 1.4, cp.z];
+            resetYaw = cp.yaw;
+          } else {
+            const sp = track.spawnSlots[slotIdx] ?? track.spawnSlots[0];
+            resetPos = [sp.x, sp.y + 0.6, sp.z];
+            resetYaw = sp.yaw;
+          }
         } else {
-          const sp = track.spawnSlots[slot] ?? track.spawnSlots[0];
-          resetPos = [sp.x, sp.y + 0.6, sp.z];
-          resetYaw = sp.yaw;
+          const track = getTrackById(game.selectedTrackId);
+          const participant = race.participants[resolvedParticipantId];
+          const passedCount = participant?.progress.totalCheckpointsPassed ?? 0;
+          if (passedCount > 0 && track.checkpoints.length > 0) {
+            const lastCpIdx =
+              (participant!.progress.nextCheckpoint -
+                1 +
+                track.checkpoints.length) %
+              track.checkpoints.length;
+            const cp = track.checkpoints[lastCpIdx];
+            resetPos = [cp.x, cp.y + 1.4, cp.z];
+            resetYaw = cp.yaw;
+          } else {
+            const sp = track.spawnSlots[slot] ?? track.spawnSlots[0];
+            resetPos = [sp.x, sp.y + 0.6, sp.z];
+            resetYaw = sp.yaw;
+          }
         }
       }
       const q = new THREE.Quaternion().setFromEuler(
@@ -332,8 +388,19 @@ export function PlayerVehicle({
     // Gather driving controls (locked during countdown / finished)
     const controls =
       isCountdown || isFinished
-        ? { throttle: 0, brake: 1, steer: 0, handbrake: true, nitro: false }
-        : inputManager.getPlayerControls(slot, game.mode);
+        ? {
+            throttle: 0,
+            brake: 1,
+            steer: 0,
+            handbrake: true,
+            nitro: false,
+            transmissionMode: settings.transmissionMode,
+            manualShiftDelta: 0 as const,
+          }
+        : {
+            ...inputManager.getPlayerControls(slot, game.mode),
+            ...inputManager.getTransmissionInput(slot, game.mode),
+          };
 
     // Local velocity & angular velocity
     s.localLinVel.copy(s.linVel).applyQuaternion(s.invQuat);
@@ -366,16 +433,21 @@ export function PlayerVehicle({
         const hitY = s.rayOrigin.y + s.rayDir.y * hit.timeOfImpact;
         const hitZ = s.rayOrigin.z + s.rayDir.z * hit.timeOfImpact;
         const deck = getRoadDeckHeight(hitX, hitY, hitZ);
+        const surf = getSurfaceProperties(deck, settings.weather === 'rain');
         wheelSamples.push({
           hit: true,
           hitDistance: hit.timeOfImpact,
-          surfaceFriction: deck.frictionMultiplier,
+          surfaceFriction: surf.frictionMultiplier,
+          surfaceType: surf.surfaceType,
+          rollingResistanceN: surf.rollingResistanceN,
         });
       } else {
         wheelSamples.push({
           hit: false,
           hitDistance: maxRayLen,
           surfaceFriction: 1.0,
+          surfaceType: 'dirt',
+          rollingResistanceN: 95,
         });
       }
     }
@@ -478,8 +550,24 @@ export function PlayerVehicle({
     // Drift scoring
     const impactImpulse = pendingImpactRef.current;
     pendingImpactRef.current = 0;
+
+    // Update GPU particle emitter signal
+    const psig = particleSignalRef.current;
+    psig.worldPos.copy(s.pos);
+    psig.worldQuat.copy(s.quat);
+    psig.speedKmh = stepResult.nextState.speedKmh;
+    psig.slipIntensity = stepResult.nextState.lateralSlipIntensity;
+    psig.handbrake = controls.handbrake;
+    psig.nitroActive = stepResult.nextState.nitroActive;
+    psig.rpmNormalized = stepResult.nextState.rpmNormalized;
+    psig.surfaceType = stepResult.nextState.surfaceType;
+    psig.isRaining = settings.weather === 'rain';
+    psig.impactImpulse = impactImpulse;
+    psig.groundedWheels = stepResult.groundedCount;
+    const trackMode = getTrackById(game.selectedTrackId).mode;
     const isDriftPark =
       game.mode === 'drift' ||
+      (game.mode === 'local_multiplayer' && trackMode === 'drift') ||
       (s.pos.x < -460 && s.pos.z > 460 && s.pos.z < 960);
     driftStateRef.current = stepDriftScoring(driftStateRef.current, {
       dt,
@@ -503,7 +591,11 @@ export function PlayerVehicle({
         soundEngine.playCheckpointChime();
       }
 
-      if (game.mode === 'drift' || game.mode === 'online_multiplayer') {
+      if (
+        game.mode === 'drift' ||
+        game.mode === 'online_multiplayer' ||
+        (game.mode === 'local_multiplayer' && trackMode === 'drift')
+      ) {
         race.updateDriftScore(
           resolvedParticipantId,
           driftStateRef.current.totalScore +
@@ -560,6 +652,8 @@ export function PlayerVehicle({
         reversing: liveRig.reversing,
         indicator: indicatorRef.current,
         cameraMode: camTarget.cameraMode,
+        surfaceType: stepResult.nextState.surfaceType,
+        gamepadConnected: inputManager.isGamepadConnected(slot),
         position: [s.pos.x, s.pos.y, s.pos.z],
         yaw: s.euler.y,
         groundedWheels: stepResult.groundedCount,
@@ -605,35 +699,38 @@ export function PlayerVehicle({
   const [bodyW, bodyH, bodyL] = phys.chassisDimensions;
 
   return (
-    <RigidBody
-      ref={rigidBodyRef}
-      type="dynamic"
-      colliders={false}
-      position={initialPosition}
-      rotation={[0, initialYaw, 0]}
-      ccd
-      canSleep={false}
-      linearDamping={0.06}
-      angularDamping={0.35}
-      onContactForce={handleContactForce}
-      name={`player_vehicle_${slot}`}
-    >
-      <CuboidCollider
-        args={[bodyW * 0.47, bodyH * 0.36, bodyL * 0.48]}
-        position={[0, 0.08 + phys.centerOfMassOffset[1] * 0.2, phys.centerOfMassOffset[2]]}
-        mass={phys.massKg}
-        friction={0.12}
-        restitution={0.08}
-      />
-      <group position={[0, -visualCenterY, 0]}>
-        <VehicleRig
-          vehicleClass={vehicleClass}
-          customization={customization}
-          liveStateRef={liveRigRef}
-          enableSpotLight
+    <>
+      <RigidBody
+        ref={rigidBodyRef}
+        type="dynamic"
+        colliders={false}
+        position={initialPosition}
+        rotation={[0, initialYaw, 0]}
+        ccd
+        canSleep={false}
+        linearDamping={0.06}
+        angularDamping={0.35}
+        onContactForce={handleContactForce}
+        name={`player_vehicle_${slot}`}
+      >
+        <CuboidCollider
+          args={[bodyW * 0.47, bodyH * 0.36, bodyL * 0.48]}
+          position={[0, 0.08 + phys.centerOfMassOffset[1] * 0.2, phys.centerOfMassOffset[2]]}
+          mass={phys.massKg}
+          friction={0.12}
+          restitution={0.08}
         />
-      </group>
-    </RigidBody>
+        <group position={[0, -visualCenterY, 0]}>
+          <VehicleRig
+            vehicleClass={vehicleClass}
+            customization={customization}
+            liveStateRef={liveRigRef}
+            enableSpotLight
+          />
+        </group>
+      </RigidBody>
+      <VehicleParticles physics={phys} signalRef={particleSignalRef} />
+    </>
   );
 }
 

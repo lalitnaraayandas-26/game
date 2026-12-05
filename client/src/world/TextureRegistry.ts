@@ -71,6 +71,10 @@ function configureTexture(
   return tex;
 }
 
+function toPngFallbackUrl(url: string): string {
+  return url.replace(/\.jpe?g($|\?)/i, '.png$1');
+}
+
 function loadTextureSafe(
   url: string,
   isColor: boolean,
@@ -84,11 +88,55 @@ function loadTextureSafe(
     );
     return configureTexture(fallback, isColor);
   }
-  const tex = getLoader().load(url, () => {
-    tex.needsUpdate = true;
-    onReady?.();
-  });
+  const loader = getLoader();
+  const pngUrl = toPngFallbackUrl(url);
+  const tex = loader.load(
+    url,
+    () => {
+      tex.needsUpdate = true;
+      onReady?.();
+    },
+    undefined,
+    () => {
+      if (pngUrl !== url) {
+        loader.load(
+          pngUrl,
+          (fallbackTex) => {
+            tex.image = fallbackTex.image;
+            tex.needsUpdate = true;
+            onReady?.();
+          },
+          undefined,
+          () => {
+            // Both .jpg and .png failed; leave texture configured safely
+          },
+        );
+      }
+    },
+  );
   return configureTexture(tex, isColor);
+}
+
+async function loadTextureAsyncWithPngFallback(
+  url: string,
+  isColor: boolean,
+): Promise<THREE.Texture> {
+  const loader = getLoader();
+  try {
+    const tex = await loader.loadAsync(url);
+    return configureTexture(tex, isColor);
+  } catch {
+    const pngUrl = toPngFallbackUrl(url);
+    if (pngUrl !== url) {
+      try {
+        const fallbackTex = await loader.loadAsync(pngUrl);
+        return configureTexture(fallbackTex, isColor);
+      } catch {
+        // Fall through to safe synchronous fallback
+      }
+    }
+    return loadTextureSafe(url, isColor);
+  }
 }
 
 /**
@@ -151,21 +199,23 @@ export async function preloadAllTextureSets(): Promise<void> {
     ids.forEach((id) => getTextureSet(id));
     return;
   }
-  const loader = getLoader();
   await Promise.all(
     ids.map(async (id) => {
+      if (baseTextureSetCache.has(id)) {
+        return;
+      }
       const paths = TEXTURE_PATHS[id];
       const [map, normalMap, roughnessMap] = await Promise.all([
-        loader.loadAsync(paths.diff).catch(() => loadTextureSafe(paths.diff, true)),
-        loader.loadAsync(paths.nor).catch(() => loadTextureSafe(paths.nor, false)),
-        loader.loadAsync(paths.rough).catch(() => loadTextureSafe(paths.rough, false)),
+        loadTextureAsyncWithPngFallback(paths.diff, true),
+        loadTextureAsyncWithPngFallback(paths.nor, false),
+        loadTextureAsyncWithPngFallback(paths.rough, false),
       ]);
       if (!baseTextureSetCache.has(id)) {
         baseTextureSetCache.set(id, {
           id,
-          map: configureTexture(map, true),
-          normalMap: configureTexture(normalMap, false),
-          roughnessMap: configureTexture(roughnessMap, false),
+          map,
+          normalMap,
+          roughnessMap,
         });
       }
     }),

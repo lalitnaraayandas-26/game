@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import {
+  DEFAULT_UPGRADES,
   VEHICLE_CATALOG,
   VEHICLE_IDS,
   type VehicleClassId,
   type VehicleCustomization,
+  type VehiclePerformanceUpgrades,
 } from '@apex-horizon/shared';
 
 function buildDefaultCustomizations(
@@ -77,11 +79,20 @@ function createSafeStorage(): StateStorage {
   };
 }
 
+function buildDefaultUpgrades(): Record<VehicleClassId, VehiclePerformanceUpgrades> {
+  const result = {} as Record<VehicleClassId, VehiclePerformanceUpgrades>;
+  for (const id of VEHICLE_IDS) {
+    result[id] = { ...DEFAULT_UPGRADES };
+  }
+  return result;
+}
+
 export interface GarageState {
   p1Vehicle: VehicleClassId;
   p2Vehicle: VehicleClassId;
   customizations: Record<VehicleClassId, VehicleCustomization>;
   p2Customizations: Record<VehicleClassId, VehicleCustomization>;
+  upgrades: Record<VehicleClassId, VehiclePerformanceUpgrades>;
 
   setPlayerVehicle: (slot: 0 | 1, id: VehicleClassId) => void;
   updateCustomization: (
@@ -89,6 +100,11 @@ export interface GarageState {
     id: VehicleClassId,
     partial: Partial<VehicleCustomization>,
   ) => void;
+  setVehicleUpgrades: (
+    id: VehicleClassId,
+    partial: Partial<VehiclePerformanceUpgrades>,
+  ) => void;
+  setAllUpgrades: (next: Record<VehicleClassId, VehiclePerformanceUpgrades>) => void;
   resetCustomization: (slot: 0 | 1, id: VehicleClassId) => void;
   getCustomization: (slot: 0 | 1, id?: VehicleClassId) => VehicleCustomization;
 }
@@ -100,6 +116,7 @@ export const useGarageStore = create<GarageState>()(
       p2Vehicle: 'muscle',
       customizations: buildDefaultCustomizations('p1'),
       p2Customizations: buildDefaultCustomizations('p2'),
+      upgrades: buildDefaultUpgrades(),
 
       setPlayerVehicle: (slot, id) => {
         if (!VEHICLE_CATALOG[id]) return;
@@ -122,6 +139,22 @@ export const useGarageStore = create<GarageState>()(
             },
           };
         });
+      },
+
+      setVehicleUpgrades: (id, partial) => {
+        set((state) => ({
+          upgrades: {
+            ...state.upgrades,
+            [id]: {
+              ...(state.upgrades[id] ?? DEFAULT_UPGRADES),
+              ...partial,
+            },
+          },
+        }));
+      },
+
+      setAllUpgrades: (next) => {
+        set({ upgrades: { ...buildDefaultUpgrades(), ...next } });
       },
 
       resetCustomization: (slot, id) => {
@@ -152,6 +185,7 @@ export const useGarageStore = create<GarageState>()(
         p2Vehicle: state.p2Vehicle,
         customizations: state.customizations,
         p2Customizations: state.p2Customizations,
+        upgrades: state.upgrades,
       }),
     },
   ),

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -148,7 +148,7 @@ export const CityProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) => {
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
@@ -163,6 +163,8 @@ export const CityProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) => {
         towerMeshRef.current!.setColorAt(i, color);
       });
       towerMeshRef.current.instanceMatrix.needsUpdate = true;
+      towerMeshRef.current.computeBoundingBox();
+      towerMeshRef.current.computeBoundingSphere();
       if (towerMeshRef.current.instanceColor) {
         towerMeshRef.current.instanceColor.needsUpdate = true;
       }
@@ -177,6 +179,8 @@ export const CityProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) => {
         windowBandMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       windowBandMeshRef.current.instanceMatrix.needsUpdate = true;
+      windowBandMeshRef.current.computeBoundingBox();
+      windowBandMeshRef.current.computeBoundingSphere();
     }
 
     if (lampPoleMeshRef.current && lamps.length > 0) {
@@ -188,6 +192,8 @@ export const CityProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) => {
         lampPoleMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       lampPoleMeshRef.current.instanceMatrix.needsUpdate = true;
+      lampPoleMeshRef.current.computeBoundingBox();
+      lampPoleMeshRef.current.computeBoundingSphere();
     }
 
     if (lampHeadMeshRef.current && lamps.length > 0) {
@@ -199,6 +205,8 @@ export const CityProps: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) => {
         lampHeadMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       lampHeadMeshRef.current.instanceMatrix.needsUpdate = true;
+      lampHeadMeshRef.current.computeBoundingBox();
+      lampHeadMeshRef.current.computeBoundingSphere();
     }
   }, [buildings, lamps]);
 

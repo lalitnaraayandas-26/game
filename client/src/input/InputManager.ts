@@ -73,6 +73,7 @@ export class InputManager {
     removeEventListener: (type: string, listener: EventListener) => void;
   } | null = null;
   private escapeListeners = new Set<() => void>();
+  private prevGamepadButtons: [boolean[], boolean[]] = [[], []];
 
   private readonly onKeyDownBound = (evt: Event) => {
     this.handleKeyDown(evt as unknown as KeyboardEventLike);
@@ -161,7 +162,6 @@ export class InputManager {
     const code = e.code;
     if (!code) return;
     this.pressedCodes.delete(code);
-    this.justPressedCodes.delete(code);
   }
 
   clear(): void {
@@ -218,6 +218,33 @@ export class InputManager {
     return false;
   }
 
+  private readGamepad(slot: 0 | 1): Gamepad | null {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
+      return null;
+    }
+    try {
+      const pads = navigator.getGamepads();
+      if (!pads) return null;
+      const candidate = pads[slot] ?? (slot === 0 ? Array.from(pads).find(Boolean) ?? null : null);
+      return candidate && candidate.connected ? candidate : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private isGamepadButtonJustPressed(slot: 0 | 1, buttonIndex: number): boolean {
+    const pad = this.readGamepad(slot);
+    if (!pad) return false;
+    const pressed = Boolean(pad.buttons[buttonIndex]?.pressed);
+    const prev = Boolean(this.prevGamepadButtons[slot][buttonIndex]);
+    this.prevGamepadButtons[slot][buttonIndex] = pressed;
+    return pressed && !prev;
+  }
+
+  isGamepadConnected(slot: 0 | 1): boolean {
+    return this.readGamepad(slot) !== null;
+  }
+
   consumeActionJustPressed(
     slot: 0 | 1,
     action: ControlAction,
@@ -231,6 +258,18 @@ export class InputManager {
         return true;
       }
     }
+    if (action === 'camera' && this.isGamepadButtonJustPressed(slot, 3)) {
+      return true;
+    }
+    if (action === 'shiftUp' && this.isGamepadButtonJustPressed(slot, 5)) {
+      return true;
+    }
+    if (action === 'shiftDown' && this.isGamepadButtonJustPressed(slot, 4)) {
+      return true;
+    }
+    if (action === 'headlights' && this.isGamepadButtonJustPressed(slot, 1)) {
+      return true;
+    }
     return false;
   }
 
@@ -239,24 +278,41 @@ export class InputManager {
     mode: GameModeId = useGameStore.getState().mode,
     bindingsOverride?: { p1: PlayerKeyBindings; p2: PlayerKeyBindings },
   ): PlayerControlInput {
-    const throttle = this.isActionPressed(slot, 'throttle', mode, bindingsOverride)
+    let throttle = this.isActionPressed(slot, 'throttle', mode, bindingsOverride)
       ? 1
       : 0;
-    const brake = this.isActionPressed(slot, 'brake', mode, bindingsOverride) ? 1 : 0;
+    let brake = this.isActionPressed(slot, 'brake', mode, bindingsOverride) ? 1 : 0;
     const left = this.isActionPressed(slot, 'steerLeft', mode, bindingsOverride)
       ? 1
       : 0;
     const right = this.isActionPressed(slot, 'steerRight', mode, bindingsOverride)
       ? 1
       : 0;
-    const steer = left - right; // +1 = left, -1 = right
-    const handbrake = this.isActionPressed(
+    let steer = left - right; // +1 = left, -1 = right
+    let handbrake = this.isActionPressed(
       slot,
       'handbrake',
       mode,
       bindingsOverride,
     );
-    const nitro = this.isActionPressed(slot, 'nitro', mode, bindingsOverride);
+    let nitro = this.isActionPressed(slot, 'nitro', mode, bindingsOverride);
+
+    const pad = this.readGamepad(slot);
+    if (pad) {
+      const rawAxisX = pad.axes[0] ?? 0;
+      if (Math.abs(rawAxisX) > 0.12) {
+        const sign = Math.sign(rawAxisX);
+        const scaled = (Math.abs(rawAxisX) - 0.12) / 0.88;
+        // Left stick negative X is steer left (+1 in vehicle frame)
+        steer = Math.max(-1, Math.min(1, steer - sign * scaled));
+      }
+      const rt = pad.buttons[7]?.value ?? 0;
+      const lt = pad.buttons[6]?.value ?? 0;
+      if (rt > 0.05) throttle = Math.max(throttle, rt);
+      if (lt > 0.05) brake = Math.max(brake, lt);
+      if (pad.buttons[2]?.pressed) handbrake = true;
+      if (pad.buttons[0]?.pressed) nitro = true;
+    }
 
     return {
       throttle,
@@ -265,6 +321,22 @@ export class InputManager {
       handbrake,
       nitro,
     };
+  }
+
+  getTransmissionInput(
+    slot: 0 | 1,
+    mode: GameModeId = useGameStore.getState().mode,
+    bindingsOverride?: { p1: PlayerKeyBindings; p2: PlayerKeyBindings },
+  ): { transmissionMode: 'auto' | 'manual'; manualShiftDelta: -1 | 0 | 1 } {
+    const transmissionMode = useSettingsStore.getState().transmissionMode;
+    let manualShiftDelta: -1 | 0 | 1 = 0;
+    if (transmissionMode === 'manual') {
+      const up = this.consumeActionJustPressed(slot, 'shiftUp', mode, bindingsOverride);
+      const down = this.consumeActionJustPressed(slot, 'shiftDown', mode, bindingsOverride);
+      if (up && !down) manualShiftDelta = 1;
+      else if (down && !up) manualShiftDelta = -1;
+    }
+    return { transmissionMode, manualShiftDelta };
   }
 }
 

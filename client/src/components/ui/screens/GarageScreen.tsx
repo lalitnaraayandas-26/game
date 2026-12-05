@@ -1,16 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AERO_KIT_STYLE_OPTIONS,
+  DEFAULT_UPGRADES,
   PAINT_COLOR_PRESETS,
   PAINT_FINISH_OPTIONS,
   RIM_STYLE_OPTIONS,
   SPOILER_STYLE_OPTIONS,
+  UPGRADE_PART_COSTS,
   VEHICLE_LIST,
   WHEEL_COLOR_PRESETS,
+  applyVehicleUpgrades,
   getVehicleSpec,
+  type VehiclePerformanceUpgrades,
 } from '@apex-horizon/shared';
 import { useGameStore } from '../../../state/gameStore';
 import { useGarageStore } from '../../../state/garageStore';
+import { useAuthStore } from '../../../state/authStore';
 import { HeadlightIcon, ManufacturerBadge } from '../brand/BrandAssets';
 import { ScreenHeader, playClick } from '../common/UiPrimitives';
 
@@ -21,12 +26,19 @@ export const GarageScreen: React.FC = () => {
 
   const p1Vehicle = useGarageStore((s) => s.p1Vehicle);
   const customizations = useGarageStore((s) => s.customizations);
+  const upgrades = useGarageStore((s) => s.upgrades);
   const setPlayerVehicle = useGarageStore((s) => s.setPlayerVehicle);
   const updateCustomization = useGarageStore((s) => s.updateCustomization);
   const resetCustomization = useGarageStore((s) => s.resetCustomization);
 
+  const credits = useAuthStore((s) => (s.profile ? s.profile.credits : s.guestCredits));
+  const upgradePart = useAuthStore((s) => s.upgradePart);
+  const [upgradeMsg, setUpgradeMsg] = useState<string | null>(null);
+
   const spec = getVehicleSpec(p1Vehicle);
   const current = customizations[p1Vehicle] ?? spec.defaultCustomization;
+  const carUpgrades = upgrades[p1Vehicle] ?? DEFAULT_UPGRADES;
+  const tunedPhysics = applyVehicleUpgrades(spec.physics, carUpgrades);
 
   return (
     <div
@@ -73,7 +85,10 @@ export const GarageScreen: React.FC = () => {
             <div>
               <div style={{ fontSize: 16, fontWeight: 800 }}>{spec.displayName}</div>
               <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                {spec.manufacturer} · {spec.physics.driveType} · {spec.physics.topSpeedKmh} km/h
+                {spec.manufacturer} · {spec.physics.driveType} · {tunedPhysics.topSpeedKmh} km/h · {tunedPhysics.maxEngineTorqueNm} Nm
+              </div>
+              <div style={{ fontSize: 11, color: '#eab308', fontWeight: 800, marginTop: 2 }}>
+                CREDITS: {credits.toLocaleString()} CR
               </div>
             </div>
           </div>
@@ -326,6 +341,66 @@ export const GarageScreen: React.FC = () => {
                 {opt.label}
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* Performance Upgrades */}
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: '#94a3b8' }}>
+              Performance Tuning
+            </span>
+            {upgradeMsg && (
+              <span style={{ fontSize: 11, color: '#fb923c', fontWeight: 700 }}>{upgradeMsg}</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {(
+              [
+                { key: 'engineLevel', label: 'Engine' },
+                { key: 'turboLevel', label: 'Turbo / NOS' },
+                { key: 'tiresLevel', label: 'Racing Tires' },
+                { key: 'brakesLevel', label: 'Carbon Brakes' },
+                { key: 'suspensionLevel', label: 'Coilover Suspension' },
+              ] as Array<{ key: keyof VehiclePerformanceUpgrades; label: string }>
+            ).map((part) => {
+              const lvl = carUpgrades[part.key] ?? 0;
+              const isMax = lvl >= 3;
+              const cost = isMax ? 0 : UPGRADE_PART_COSTS[lvl + 1] ?? 1200;
+              return (
+                <div
+                  key={part.key}
+                  className="apex-card"
+                  style={{
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: 12,
+                  }}
+                >
+                  <div>
+                    <span style={{ fontWeight: 700 }}>{part.label}</span>{' '}
+                    <span style={{ color: '#38bdf8', fontSize: 11 }}>Stage {lvl}/3</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid={`btn-upgrade-${part.key}`}
+                    disabled={isMax}
+                    className={isMax ? 'apex-btn apex-btn-ghost' : 'apex-btn apex-btn-cyan'}
+                    style={{ padding: '4px 10px', fontSize: 11 }}
+                    onClick={async () => {
+                      playClick();
+                      const res = await upgradePart(p1Vehicle, part.key);
+                      setUpgradeMsg(res.ok ? 'Upgraded!' : res.error ?? 'Failed');
+                    }}
+                  >
+                    {isMax ? 'MAX' : `${cost} CR`}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
 

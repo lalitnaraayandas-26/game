@@ -35,9 +35,13 @@ export const LoadingScreen: React.FC = () => {
         vehiclePromises.push(loadVehicleTemplate('supercar'));
       }
 
-      await Promise.all([
-        ...vehiclePromises,
-        preloadAllTextureSets().catch(() => undefined),
+      const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, 4500));
+      await Promise.race([
+        Promise.all([
+          ...vehiclePromises,
+          preloadAllTextureSets().catch(() => undefined),
+        ]),
+        timeoutPromise,
       ]);
       if (cancelled) return;
 

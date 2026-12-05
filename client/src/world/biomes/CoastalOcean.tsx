@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
@@ -132,7 +132,7 @@ export const CoastalOcean: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
     if (trunkMeshRef.current && palms.length > 0) {
       palms.forEach((p, i) => {
@@ -143,6 +143,8 @@ export const CoastalOcean: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         trunkMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       trunkMeshRef.current.instanceMatrix.needsUpdate = true;
+      trunkMeshRef.current.computeBoundingBox();
+      trunkMeshRef.current.computeBoundingSphere();
     }
 
     if (crownMeshRef.current && palms.length > 0) {
@@ -154,6 +156,8 @@ export const CoastalOcean: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         crownMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       crownMeshRef.current.instanceMatrix.needsUpdate = true;
+      crownMeshRef.current.computeBoundingBox();
+      crownMeshRef.current.computeBoundingSphere();
     }
 
     if (rockMeshRef.current && rocks.length > 0) {
@@ -165,6 +169,8 @@ export const CoastalOcean: React.FC<BiomeChunkProps> = React.memo(({ cx, cz }) =
         rockMeshRef.current!.setMatrixAt(i, dummy.matrix);
       });
       rockMeshRef.current.instanceMatrix.needsUpdate = true;
+      rockMeshRef.current.computeBoundingBox();
+      rockMeshRef.current.computeBoundingSphere();
     }
   }, [palms, rocks]);
 

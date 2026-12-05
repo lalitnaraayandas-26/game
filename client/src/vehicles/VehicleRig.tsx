@@ -77,6 +77,7 @@ export function VehicleRig({
   useEffect(() => {
     let cancelled = false;
     let activeRig: PreparedVehicleRig | null = null;
+    setRig(null);
 
     loadVehicleTemplate(vehicleClass).then((template) => {
       if (cancelled) return;

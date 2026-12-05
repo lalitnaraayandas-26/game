@@ -36,12 +36,14 @@ export async function detectRendererCapabilities(
 
   let webgpu = false;
   let adapterName: string | undefined;
+  const webgpuEnabled =
+    import.meta.env?.VITE_ENABLE_WEBGPU_EXPERIMENTAL !== 'false';
   const nav =
     typeof navigator !== 'undefined'
       ? (navigator as unknown as { gpu?: GpuLike })
       : undefined;
 
-  if (nav?.gpu?.requestAdapter) {
+  if (webgpuEnabled && nav?.gpu?.requestAdapter) {
     try {
       const adapter = await nav.gpu.requestAdapter({
         powerPreference: 'high-performance',

@@ -1,24 +1,32 @@
 import { CloseCode, Room, ServerError, type Client } from '@colyseus/core';
 import {
+  AERO_KIT_STYLE_OPTIONS,
   CLIENT_MESSAGES,
   FINISH_GRACE_SEC,
   MAX_ROOM_PLAYERS,
   MULTIPLAYER_TRACK_IDS,
+  PAINT_FINISH_OPTIONS,
   PlayerNetState,
   RECONNECT_GRACE_SEC,
+  RIM_STYLE_OPTIONS,
   RaceState,
   SERVER_MESSAGES,
+  SPOILER_STYLE_OPTIONS,
   createInitialRaceProgress,
   evaluateCheckpointCrossing,
   getTrackById,
   getVehicleSpec,
+  type AeroKitStyle,
   type ClientPosePayload,
+  type PaintFinish,
   type PlayerStatusMessage,
   type Point3D,
   type RaceProgressState,
   type ReadyMessage,
+  type RimStyle,
   type SelectLoadoutMessage,
   type SelectTrackMessage,
+  type SpoilerStyle,
   type TrackModeId,
   type VehicleClassId,
   type VehicleCustomization,
@@ -61,6 +69,15 @@ function sanitizePlayerName(raw: unknown, fallback: string): string {
   return trimmed.length > 0 ? trimmed : fallback;
 }
 
+const VALID_PAINT_FINISHES = new Set<PaintFinish>(PAINT_FINISH_OPTIONS.map((o) => o.id));
+const VALID_RIM_STYLES = new Set<RimStyle>(RIM_STYLE_OPTIONS.map((o) => o.id));
+const VALID_SPOILER_STYLES = new Set<SpoilerStyle>(SPOILER_STYLE_OPTIONS.map((o) => o.id));
+const VALID_AERO_KIT_STYLES = new Set<AeroKitStyle>(AERO_KIT_STYLE_OPTIONS.map((o) => o.id));
+
+function pickEnum<T extends string>(raw: unknown, allowed: Set<T>, fallback: T): T {
+  return typeof raw === 'string' && allowed.has(raw as T) ? (raw as T) : fallback;
+}
+
 function applyCustomization(
   player: PlayerNetState,
   vehicleClass: VehicleClassId,
@@ -68,16 +85,21 @@ function applyCustomization(
 ): void {
   const spec = getVehicleSpec(vehicleClass);
   player.vehicleClass = spec.id;
-  const merged: VehicleCustomization = {
-    ...spec.defaultCustomization,
-    ...(customization ?? {}),
-  };
-  player.bodyColor = typeof merged.bodyColor === 'string' ? merged.bodyColor : spec.defaultCustomization.bodyColor;
-  player.paintFinish = merged.paintFinish;
-  player.wheelColor = typeof merged.wheelColor === 'string' ? merged.wheelColor : spec.defaultCustomization.wheelColor;
-  player.rimStyle = merged.rimStyle;
-  player.spoilerStyle = merged.spoilerStyle;
-  player.aeroKitStyle = merged.aeroKitStyle;
+  const raw = customization && typeof customization === 'object' ? customization : {};
+  const defaults = spec.defaultCustomization;
+
+  player.bodyColor =
+    typeof raw.bodyColor === 'string' && raw.bodyColor.trim().length > 0
+      ? raw.bodyColor.trim().slice(0, 32)
+      : defaults.bodyColor;
+  player.paintFinish = pickEnum(raw.paintFinish, VALID_PAINT_FINISHES, defaults.paintFinish);
+  player.wheelColor =
+    typeof raw.wheelColor === 'string' && raw.wheelColor.trim().length > 0
+      ? raw.wheelColor.trim().slice(0, 32)
+      : defaults.wheelColor;
+  player.rimStyle = pickEnum(raw.rimStyle, VALID_RIM_STYLES, defaults.rimStyle);
+  player.spoilerStyle = pickEnum(raw.spoilerStyle, VALID_SPOILER_STYLES, defaults.spoilerStyle);
+  player.aeroKitStyle = pickEnum(raw.aeroKitStyle, VALID_AERO_KIT_STYLES, defaults.aeroKitStyle);
 }
 
 function yawToQuat(yaw: number): { qx: number; qy: number; qz: number; qw: number } {
@@ -123,14 +145,19 @@ export class RaceRoom extends Room<{ state: RaceState }> {
         ? options.driftDurationSec
         : null;
 
-    const initialTrack = getTrackById(options.trackId ?? 'apex_circuit');
+    const requestedTrackId =
+      typeof options.trackId === 'string' &&
+      MULTIPLAYER_TRACK_IDS.includes(options.trackId as typeof MULTIPLAYER_TRACK_IDS[number])
+        ? options.trackId
+        : 'apex_circuit';
+    const initialTrack = getTrackById(requestedTrackId);
     const roomCode = roomCodeRegistry.generateUniqueCode();
 
     const state = new RaceState();
     state.roomCode = roomCode;
     state.hostSessionId = '';
     state.trackId = initialTrack.id;
-    state.mode = options.mode ?? initialTrack.mode;
+    state.mode = initialTrack.mode;
     state.phase = 'lobby';
     state.countdownSec = 3;
     state.timeLimitSec = 0;
@@ -219,7 +246,7 @@ export class RaceRoom extends Room<{ state: RaceState }> {
       this.migrateHostToConnected();
     }
 
-    this.allowReconnection(client, this.reconnectGraceSec);
+    this.allowReconnection(client, this.reconnectGraceSec).catch(() => {});
   }
 
   onReconnect(client: Client): void {
@@ -227,6 +254,8 @@ export class RaceRoom extends Room<{ state: RaceState }> {
     if (!player) return;
 
     player.connected = true;
+    player.lastSeq = 0;
+    this.lastPosBySession.set(client.sessionId, { x: player.x, y: player.y, z: player.z });
     this.broadcastStatus({
       sessionId: client.sessionId,
       playerName: player.playerName,
@@ -307,14 +336,15 @@ export class RaceRoom extends Room<{ state: RaceState }> {
         this.sendError(client, 'Only the host can change the track.');
         return;
       }
-      if (!payload?.trackId) return;
+      if (!payload || typeof payload.trackId !== 'string') return;
+      if (!MULTIPLAYER_TRACK_IDS.includes(payload.trackId as typeof MULTIPLAYER_TRACK_IDS[number])) {
+        this.sendError(client, 'Selected track is not available in online multiplayer.');
+        return;
+      }
 
-      const safeTrackId = MULTIPLAYER_TRACK_IDS.includes(payload.trackId as typeof MULTIPLAYER_TRACK_IDS[number])
-        ? payload.trackId
-        : getTrackById(payload.trackId).id;
-      const track = getTrackById(safeTrackId);
+      const track = getTrackById(payload.trackId);
       this.state.trackId = track.id;
-      this.state.mode = payload.mode ?? track.mode;
+      this.state.mode = track.mode;
 
       this.state.players.forEach((player) => {
         this.placePlayerAtSpawn(player, player.slotIndex);
@@ -520,6 +550,7 @@ export class RaceRoom extends Room<{ state: RaceState }> {
   }
 
   private handlePoseMessage(client: Client, payload: ClientPosePayload): void {
+    if (this.state.phase !== 'racing') return;
     if (!payload || typeof payload !== 'object') return;
     const player = this.state.players.get(client.sessionId);
     if (!player) return;
@@ -585,11 +616,6 @@ export class RaceRoom extends Room<{ state: RaceState }> {
     player.nitroActive = Boolean(payload.nitroActive);
     player.indicator =
       payload.indicator === -1 || payload.indicator === 1 ? payload.indicator : 0;
-
-    if (this.state.phase !== 'racing') {
-      this.lastPosBySession.set(client.sessionId, { x: player.x, y: player.y, z: player.z });
-      return;
-    }
 
     if (this.state.mode === 'drift') {
       player.driftScore = Math.max(0, payload.driftScore);
